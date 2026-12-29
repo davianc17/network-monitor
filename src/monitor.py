@@ -7,12 +7,14 @@ from scanner import scan_network
 from discovery import discover_devices
 from database import save_scan
 from detection import evaluate_scan
+from enrichment import enrich_devices, enrich_hostnames
+from assets import update_assets
 
 
 logger = logging.getLogger(__name__)
 
 
-def run_scan(max_workers=32):
+def run_scan(max_workers=32, resolve_names=False):
     adapter = get_active_adapter()
 
     if adapter is None:
@@ -41,12 +43,20 @@ def run_scan(max_workers=32):
     duration = time.perf_counter() - start
 
     devices = discover_devices(results, ip)
+    devices = enrich_devices(devices, ip)
+    if resolve_names:
+        devices = enrich_hostnames(devices)
 
     scan_id = save_scan(
         ip,
         duration,
         results,
         devices
+    )
+    update_assets(
+        devices,
+        ip,
+        scan_id
     )
 
     evaluate_scan(

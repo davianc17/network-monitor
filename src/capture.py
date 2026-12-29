@@ -1,0 +1,221 @@
+import logging
+import time
+import ipaddress
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+from scapy.all import (
+    sniff,
+    conf,
+    Ether,
+    IP,
+    IPv6,
+    TCP,
+    UDP,
+    ICMP,
+    ARP,
+    DNS
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class TrafficStats:
+    packets: int = 0
+    total_bytes: int = 0
+    inbound_bytes: int = 0
+    outbound_bytes: int = 0
+    other_bytes: int = 0
+    protocols: Counter = field(default_factory=Counter)
+    endpoints: Counter = field(default_factory=Counter)
+    flows: Counter = field(default_factory=Counter)
+    duration: float = 0.0
+
+
+def get_capture_interface(local_ip):
+    for interface in conf.ifaces.values():
+        if interface.ip == local_ip:
+            return interface
+
+    raise RuntimeError(
+        f"No capture interface found for {local_ip}"
+    )
+
+
+def classify_protocol(packet):
+    if DNS in packet:
+        return "DNS"
+
+    if ARP in packet:
+        return "ARP"
+
+    if ICMP in packet:
+        return "ICMP"
+
+    if TCP in packet:
+        return "TCP"
+
+    if UDP in packet:
+        return "UDP"
+
+    if IPv6 in packet:
+        return "IPv6 Other"
+
+    if IP in packet:
+        return "IPv4 Other"
+
+    return "Other"
+
+
+def process_packet(packet, stats, local_mac):
+    size = len(packet)
+
+    stats.packets += 1
+    stats.total_bytes += size
+
+    protocol = classify_protocol(packet)
+    stats.protocols[protocol] += 1
+
+    if Ether in packet:
+        source_mac = packet[Ether].src.lower()
+        destination_mac = packet[Ether].dst.lower()
+
+        if source_mac == local_mac:
+            stats.outbound_bytes += size
+
+        elif destination_mac == local_mac:
+            stats.inbound_bytes += size
+
+        else:
+            stats.other_bytes += size
+
+    else:
+        stats.other_bytes += size
+
+    if IP in packet:
+        source = packet[IP].src
+        destination = packet[IP].dst
+
+    elif IPv6 in packet:
+        source = packet[IPv6].src
+        destination = packet[IPv6].dst
+
+    else:
+        return
+
+    source_port = 0
+    destination_port = 0
+    transport = protocol
+
+    if TCP in packet:
+        source_port = packet[TCP].sport
+        destination_port = packet[TCP].dport
+        transport = "TCP"
+
+    elif UDP in packet:
+        source_port = packet[UDP].sport
+        destination_port = packet[UDP].dport
+        transport = "UDP"
+
+    stats.endpoints[source] += size
+
+    if source != destination:
+        stats.endpoints[destination] += size
+
+    flow = (
+        source,
+        destination,
+        source_port,
+        destination_port,
+        transport
+    )
+
+    stats.flows[flow] += size
+
+
+def capture_traffic(local_ip, duration=30):
+    interface = get_capture_interface(local_ip)
+
+    local_mac = interface.mac.lower()
+
+    stats = TrafficStats()
+
+    logger.info(
+        "Capturing traffic on %s for %d seconds",
+        interface.description,
+        duration
+    )
+
+    start = time.monotonic()
+
+    sniff(
+        iface=interface,
+        timeout=duration,
+        prn=lambda packet: process_packet(
+            packet,
+            stats,
+            local_mac
+        ),
+        store=False
+    )
+
+    stats.duration = time.monotonic() - start
+
+    return stats
+
+
+def display_traffic(stats):
+    duration = max(stats.duration, 0.001)
+
+    print("\nNETWORK TRAFFIC SUMMARY")
+    print("=" * 65)
+
+    print(f"Capture duration: {stats.duration:.2f} seconds")
+    print(f"Total packets: {stats.packets:,}")
+    print(f"Total traffic: {stats.total_bytes:,} bytes")
+    print(f"Inbound: {stats.inbound_bytes:,} bytes")
+    print(f"Outbound: {stats.outbound_bytes:,} bytes")
+    print(f"Other: {stats.other_bytes:,} bytes")
+
+    print(
+        f"Packets per second: "
+        f"{stats.packets / duration:.2f}"
+    )
+
+    print(
+        f"Average traffic rate: "
+        f"{stats.total_bytes * 8 / duration / 1000:.2f} Kbps"
+    )
+
+    print("\nPROTOCOL DISTRIBUTION")
+    print("-" * 65)
+
+    for protocol, count in stats.protocols.most_common():
+        percentage = count / max(stats.packets, 1) * 100
+
+        print(
+            f"{protocol:<20}"
+            f"{count:>10,} packets"
+            f"{percentage:>10.1f}%"
+        )
+
+    print("\nTOP ENDPOINTS")
+    print("-" * 65)
+
+    for endpoint, size in stats.endpoints.most_common(10):
+        print(f"{endpoint:<40}{size:>12,} bytes")
+
+    print("\nTOP DIRECTIONAL FLOWS")
+    print("-" * 65)
+
+    for flow, size in stats.flows.most_common(10):
+        source, destination, sport, dport, protocol = flow
+
+        print(
+            f"{protocol:<5} "
+            f"[{source}]:{sport} -> "
+            f"[{destination}]:{dport}"
+            f" | {size:,} bytes"
+        )

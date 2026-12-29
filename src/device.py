@@ -9,3 +9,6 @@ class Device:
     icmp_responsive: bool = False
     arp_observed: bool = False
     latency_ms: float | None = None
+    manufacturer: str | None = None
+    locally_administered: bool = False
+    is_local: bool = False
