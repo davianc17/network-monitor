@@ -1,0 +1,32 @@
+ frontend/.gitignore                     |   24 [32m+[m
+ frontend/.oxlintrc.json                 |    8 [32m+[m
+ frontend/README.md                      |   32 [32m+[m
+ frontend/index.html                     |   29 [32m+[m
+ frontend/package-lock.json              | 2661 [32m+++++++++++++++++++++++++++++++[m
+ frontend/package.json                   |   31 [32m+[m
+ frontend/public/favicon.svg             |    1 [32m+[m
+ frontend/public/icons.svg               |   24 [32m+[m
+ frontend/src/App.css                    |  184 [32m+++[m
+ frontend/src/App.tsx                    |   44 [32m+[m
+ frontend/src/assets/hero.png            |  Bin [31m0[m -> [32m13057[m bytes
+ frontend/src/assets/react.svg           |    1 [32m+[m
+ frontend/src/assets/vite.svg            |    1 [32m+[m
+ frontend/src/components/Layout.tsx      |  108 [32m++[m
+ frontend/src/components/MetricCard.tsx  |   46 [32m+[m
+ frontend/src/components/StatusBadge.tsx |   33 [32m+[m
+ frontend/src/index.css                  |  117 [32m++[m
+ frontend/src/lib/api.ts                 |   95 [32m++[m
+ frontend/src/lib/format.ts              |   52 [32m+[m
+ frontend/src/lib/types.ts               |  102 [32m++[m
+ frontend/src/main.tsx                   |   31 [32m+[m
+ frontend/src/pages/Alerts.tsx           |  428 [32m+++++[m
+ frontend/src/pages/Devices.tsx          |  478 [32m++++++[m
+ frontend/src/pages/History.tsx          |  551 [32m+++++++[m
+ frontend/src/pages/Overview.tsx         |  471 [32m++++++[m
+ frontend/src/pages/Traffic.tsx          |  677 [32m++++++++[m
+ frontend/tsconfig.app.json              |   26 [32m+[m
+ frontend/tsconfig.json                  |    7 [32m+[m
+ frontend/tsconfig.node.json             |   23 [32m+[m
+ frontend/vite.config.ts                 |   15 [32m+[m
+ run.py                                  |  121 [32m++[m
+ 31 files changed, 6421 insertions(+)
