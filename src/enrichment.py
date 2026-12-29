@@ -7,6 +7,7 @@ import logging
 from manuf import manuf
 import socket
 from concurrent.futures import ThreadPoolExecutor
+from config import CONFIG
 
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ def lookup_hostname(ip):
         return None
 
 
-def enrich_hostnames(devices, max_workers=8):
+def enrich_hostnames(devices, max_workers=CONFIG.discovery.hostname_workers):
     with ThreadPoolExecutor(
         max_workers=max_workers
     ) as executor:

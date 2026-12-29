@@ -1,5 +1,6 @@
 import argparse
 import logging
+from config import CONFIG
 
 from database import initialize_database
 from monitor import run_scan, run_monitor
@@ -333,28 +334,29 @@ def main():
     parser.add_argument(
         "--interval",
         type=int,
-        default=60,
+        default=CONFIG.discovery.scan_interval,
         help="Scan interval in seconds"
     )
 
     parser.add_argument(
         "--workers",
         type=int,
-        default=32,
+        default=CONFIG.discovery.max_workers,
         help="Number of concurrent scanning workers"
     )
 
     parser.add_argument(
         "--duration",
         type=int,
-        default=30,
+        default=CONFIG.capture.duration_seconds,
         help="Packet capture duration in seconds"
     )
 
     parser.add_argument(
         "--resolve-names",
-        action="store_true",
-        help="Enable reverse DNS hostname resolution"
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Enable or disable reverse DNS hostname resolution"
     )
 
     parser.add_argument(
@@ -395,7 +397,7 @@ def main():
         if value is not None and value < 1:
             parser.error("IDs must be positive integers.")
 
-    if args.resolve_names and (
+    if args.resolve_names is not None and (
         args.monitor
         or args.alerts
         or args.assets
@@ -407,9 +409,12 @@ def main():
         or args.evaluate_capture is not None
     ):
         parser.error(
-            "--resolve-names is supported for "
+            "Hostname resolution flags are supported for "
             "single scans and unified monitoring."
         )
+
+    if args.resolve_names is None:
+        args.resolve_names = CONFIG.discovery.resolve_names
 
     if (args.open_only or args.source) and not args.alerts:
         parser.error(

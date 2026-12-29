@@ -4,6 +4,7 @@ import ipaddress
 
 from collections import Counter
 from dataclasses import dataclass, field
+from config import CONFIG
 
 from scapy.all import (
     sniff,
@@ -153,7 +154,7 @@ def process_packet(packet, stats, local_mac, *, matched=False):
         attribution.flows[flow] += size
 
 
-def capture_traffic(local_ip, duration=30, *, registry=None):
+def capture_traffic(local_ip, duration=CONFIG.capture.duration_seconds, *, registry=None):
     interface = get_capture_interface(local_ip)
 
     local_mac = interface.mac.lower()

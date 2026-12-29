@@ -15,17 +15,15 @@ from windows_probe import WindowsEchoSender
 
 logger = logging.getLogger(__name__)
 
-ERROR_RETRY_DELAY = 5
-
 
 class MonitoringService:
 
     def __init__(
         self,
-        scan_interval=60,
-        capture_duration=30,
-        max_workers=32,
-        resolve_names=False
+        scan_interval=CONFIG.discovery.scan_interval,
+        capture_duration=CONFIG.capture.duration_seconds,
+        max_workers=CONFIG.discovery.max_workers,
+        resolve_names=CONFIG.discovery.resolve_names
     ):
         self.scan_interval = scan_interval
         self.capture_duration = capture_duration
@@ -92,7 +90,7 @@ class MonitoringService:
                     )
 
                     self.stop_event.wait(
-                        ERROR_RETRY_DELAY
+                        CONFIG.service.retry_delay_seconds
                     )
 
                     continue
@@ -195,7 +193,7 @@ class MonitoringService:
                     )
 
                     self.stop_event.wait(
-                        ERROR_RETRY_DELAY
+                        CONFIG.service.retry_delay_seconds
                     )
 
         finally:
@@ -280,7 +278,7 @@ class MonitoringService:
         try:
             self.start()
 
-            while not self.stop_event.wait(1):
+            while not self.stop_event.wait(CONFIG.service.health_check_interval_seconds):
 
                 if not all(
                     thread.is_alive()
@@ -303,10 +301,10 @@ class MonitoringService:
 
 
 def run_service(
-    scan_interval=60,
-    capture_duration=30,
-    max_workers=32,
-    resolve_names=False
+    scan_interval=CONFIG.discovery.scan_interval,
+    capture_duration=CONFIG.capture.duration_seconds,
+    max_workers=CONFIG.discovery.max_workers,
+    resolve_names=CONFIG.discovery.resolve_names
 ):
     service = MonitoringService(
         scan_interval=scan_interval,

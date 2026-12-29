@@ -1,6 +1,7 @@
 import sqlite3
 
 from datetime import datetime, timezone
+from config import CONFIG
 from database import get_connection
 
 
@@ -167,7 +168,7 @@ def save_traffic_capture(local_ip, stats):
         connection.close()
 
 
-def get_traffic_history(limit=20):
+def get_traffic_history(limit=CONFIG.capture.history_limit):
     connection = get_connection()
     connection.row_factory = sqlite3.Row
 
@@ -186,7 +187,7 @@ def get_traffic_history(limit=20):
         connection.close()
 
 
-def get_capture_flows(capture_id, limit=20):
+def get_capture_flows(capture_id, limit=CONFIG.capture.flow_display_limit):
     connection = get_connection()
     connection.row_factory = sqlite3.Row
 

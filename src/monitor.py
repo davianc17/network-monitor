@@ -1,6 +1,7 @@
 import time
 import logging
 
+from config import CONFIG
 from network_config import get_active_adapter
 from network import generate_host_addresses
 from scanner import scan_network
@@ -15,8 +16,8 @@ logger = logging.getLogger(__name__)
 
 
 def run_scan(
-    max_workers=32,
-    resolve_names=False,
+    max_workers=CONFIG.discovery.max_workers,
+    resolve_names=CONFIG.discovery.resolve_names,
     *,
     probe_factory=None,
 ):
@@ -90,7 +91,7 @@ def run_scan(
     return devices
 
 
-def run_monitor(interval=60, max_workers=32):
+def run_monitor(interval=CONFIG.discovery.scan_interval, max_workers=CONFIG.discovery.max_workers):
     logger.info(
         "Continuous monitoring started. Interval: %ds",
         interval
@@ -101,7 +102,7 @@ def run_monitor(interval=60, max_workers=32):
             start = time.monotonic()
 
             try:
-                run_scan(max_workers=max_workers)
+                run_scan(max_workers=max_workers, resolve_names=False)
 
             except Exception:
                 logger.exception("Scan failed")

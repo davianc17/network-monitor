@@ -5,6 +5,7 @@ import os
 import sys
 from ipaddress import IPv4Address
 
+from config import CONFIG
 from models import PingResult
 from probe_attribution import TOKEN_SIZE
 
@@ -45,7 +46,8 @@ class WindowsEchoSender:
         if not self._api.IcmpCloseHandle(handle):
             raise ctypes.WinError(ctypes.get_last_error())
 
-    def send(self, registry, adapter_id, source, target, timeout_ms=1000):
+    def send(self, registry, adapter_id, source, target,
+             timeout_ms=CONFIG.discovery.ping_timeout_ms):
         if not isinstance(timeout_ms, int) or not 1 <= timeout_ms <= 0xFFFFFFFF:
             raise ValueError("Timeout must be a positive Win32 DWORD in milliseconds.")
         source_address = _ip_address(source)

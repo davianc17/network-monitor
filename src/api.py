@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from config import CONFIG
 
 from database import (
     initialize_database,
@@ -74,10 +75,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=CONFIG.api.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "PATCH"],
     allow_headers=["Content-Type"]
@@ -168,9 +166,9 @@ def update_asset_label(
 @app.get("/api/scans")
 def scans(
     limit: int = Query(
-        default=50,
+        default=min(50, CONFIG.api.max_query_limit),
         ge=1,
-        le=500
+        le=CONFIG.api.max_query_limit
     )
 ):
     return get_scans(limit)
@@ -203,9 +201,9 @@ def scan_devices(scan_id: int):
 @app.get("/api/traffic")
 def traffic(
     limit: int = Query(
-        default=50,
+        default=min(50, CONFIG.api.max_query_limit),
         ge=1,
-        le=500
+        le=CONFIG.api.max_query_limit
     )
 ):
     return get_traffic(limit)
@@ -239,9 +237,9 @@ def traffic_protocols(capture_id: int):
 def traffic_flows(
     capture_id: int,
     limit: int = Query(
-        default=20,
+        default=min(CONFIG.capture.flow_display_limit, CONFIG.api.max_query_limit),
         ge=1,
-        le=500
+        le=CONFIG.api.max_query_limit
     )
 ):
     if get_capture(capture_id) is None:
@@ -259,9 +257,9 @@ def traffic_flows(
 @app.get("/api/alerts")
 def alerts(
     limit: int = Query(
-        default=100,
+        default=min(100, CONFIG.api.max_query_limit),
         ge=1,
-        le=500
+        le=CONFIG.api.max_query_limit
     ),
     status: Literal[
         "open", "resolved"

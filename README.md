@@ -50,6 +50,46 @@ No external Python dependencies are currently required.
 
 Successfully scanned a local /24 network containing 254 usable IPv4 addresses and identified 10 ICMP-responsive hosts.
 
+## Optional configuration
+
+Network Monitor uses built-in defaults when `NETWORK_MONITOR_CONFIG` is
+unset. To override selected settings, create a TOML file such as
+`network-monitor.toml`:
+
+```toml
+[discovery]
+scan_interval = 75
+max_workers = 16
+resolve_names = false
+
+[capture]
+duration_seconds = 30
+
+[api]
+port = 8000
+```
+
+Set the path in PowerShell before launching the CLI or development stack:
+
+```powershell
+$env:NETWORK_MONITOR_CONFIG = (Resolve-Path .\network-monitor.toml).Path
+python src/main.py --service
+# Or start the monitor, API, and dashboard together:
+python run.py
+```
+
+Settings are loaded at process startup. An explicitly configured file must
+exist and contain valid settings. Omitted keys use built-in defaults.
+Explicit CLI flags such as `--interval`, `--duration`, `--workers`, and
+`--no-resolve-names` take precedence where supported. See
+`src/config.py` for the settings and defaults for discovery, capture,
+detection, service timing, SQLite timeout, and the local API.
+
+The launcher uses the configured loopback API address and port and sets the
+dashboard API URL when the address or port changes. If starting Uvicorn
+directly, pass the desired loopback `--host` and `--port` to Uvicorn.
+Set `VITE_API_URL` for a separately launched dashboard if the API URL changes.
+
 ## Development Roadmap
 
 - [x] IPv4 subnet calculations

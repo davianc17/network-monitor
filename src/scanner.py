@@ -2,12 +2,13 @@ import subprocess
 import re
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from config import CONFIG
 from models import PingResult
 
 
 def ping_host(ip):
     result = subprocess.run(
-        ["ping", "-n", "1", "-w", "1000", ip],
+        ["ping", "-n", "1", "-w", str(CONFIG.discovery.ping_timeout_ms), ip],
         capture_output=True,
         text=True
     )
@@ -35,7 +36,7 @@ def ping_host(ip):
     )
 
 
-def scan_network(hosts, max_workers=32, *, probe=None):
+def scan_network(hosts, max_workers=CONFIG.discovery.max_workers, *, probe=None):
     if probe is None:
         probe = ping_host
     results = []

@@ -1,10 +1,14 @@
 import subprocess
+import os
 import sys
 import time
 import signal
 from pathlib import Path
+from src.config import CONFIG
 
 ROOT = Path(__file__).resolve().parent
+API_HOST = f"[{CONFIG.api.host}]" if ":" in CONFIG.api.host else CONFIG.api.host
+API_URL = f"http://{API_HOST}:{CONFIG.api.port}"
 
 SERVICES = [
     (
@@ -13,9 +17,7 @@ SERVICES = [
             sys.executable,
             "-u",
             "src/main.py",
-            "--service",
-            "--interval", "60",
-            "--duration", "30"
+            "--service"
         ],
         ROOT
     ),
@@ -27,8 +29,8 @@ SERVICES = [
             "uvicorn",
             "api:app",
             "--app-dir", "src",
-            "--host", "127.0.0.1",
-            "--port", "8000",
+            "--host", CONFIG.api.host,
+            "--port", str(CONFIG.api.port),
             "--reload"
         ],
         ROOT
@@ -57,18 +59,24 @@ def main():
 
         for name, command, directory in SERVICES:
             print(f"Starting {name}...", flush=True)
+            environment = os.environ.copy()
+            if config_path := environment.get("NETWORK_MONITOR_CONFIG"):
+                environment["NETWORK_MONITOR_CONFIG"] = str(Path(config_path).resolve())
+            if name == "Frontend" and API_URL != "http://127.0.0.1:8000":
+                environment.setdefault("VITE_API_URL", f"{API_URL}/api")
 
             process = subprocess.Popen(
                 command,
                 cwd=directory,
+                env=environment,
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
             )
 
             processes.append((name, process))
 
         print("\nDashboard: http://127.0.0.1:5173")
-        print("API:       http://127.0.0.1:8000")
-        print("API Docs:  http://127.0.0.1:8000/docs")
+        print(f"API:       {API_URL}")
+        print(f"API Docs:  {API_URL}/docs")
         print("\nPress Ctrl+C to stop all services.\n")
 
         while True:

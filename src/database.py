@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
+from config import CONFIG
 
 
 DB_PATH = (
@@ -15,11 +16,10 @@ def get_connection():
 
     connection = sqlite3.connect(
         DB_PATH,
-        timeout=30.0
+        timeout=CONFIG.service.database_timeout_seconds
     )
 
     connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA busy_timeout = 30000")
     connection.execute("PRAGMA synchronous = NORMAL")
 
     return connection
