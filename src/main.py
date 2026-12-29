@@ -1,6 +1,7 @@
 import argparse
 import logging
 
+from alerts import initialize_alerts, get_alerts
 from database import initialize_database
 from monitor import run_scan, run_monitor
 
@@ -30,6 +31,11 @@ def main():
         help="Number of concurrent scanning workers"
     )
 
+    parser.add_argument(
+        "--alerts",
+        action="store_true",
+        help="Display stored alerts"
+    )
     args = parser.parse_args()
 
     if args.interval < 10:
@@ -44,6 +50,26 @@ def main():
     )
 
     initialize_database()
+    initialize_alerts()
+
+    if args.alerts:
+        alerts = get_alerts()
+
+        if not alerts:
+            print("No alerts recorded.")
+            return
+        for alert in alerts:
+            print(
+                f"\n[{alert['severity'].upper()}] "
+                f"{alert['rule']}"
+            )
+            print("Subject:", alert["subject"])
+            print("Message:", alert["message"])
+            print("Status:", alert["status"])
+            print("Occurrences:", alert["occurrences"])
+            print("First seen:", alert["first_seen"])
+            print("Last seen:", alert["last_seen"])
+        return
 
     if args.monitor:
         run_monitor(

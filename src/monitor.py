@@ -6,6 +6,7 @@ from network import generate_host_addresses
 from scanner import scan_network
 from discovery import discover_devices
 from database import save_scan
+from detection import evaluate_scan
 
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,14 @@ def run_scan(max_workers=32):
         duration,
         results,
         devices
+    )
+
+    evaluate_scan(
+        scan_id=scan_id,
+        local_ip=ip,
+        results=results,
+        devices=devices,
+        gateway=adapter.get("default gateway")
     )
 
     responsive_count = sum(
