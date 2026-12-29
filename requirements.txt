@@ -1,2 +1,4 @@
 manuf
 scapy
+fastapi
+uvicorn[standard]
