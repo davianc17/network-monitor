@@ -35,12 +35,14 @@ def ping_host(ip):
     )
 
 
-def scan_network(hosts, max_workers=32):
+def scan_network(hosts, max_workers=32, *, probe=None):
+    if probe is None:
+        probe = ping_host
     results = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(ping_host, ip): ip
+            executor.submit(probe, ip): ip
             for ip in hosts
         }
 

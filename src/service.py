@@ -4,10 +4,14 @@ import time
 
 from database import configure_database
 from monitor import run_scan
-from capture import capture_traffic
+from capture import capture_traffic, get_capture_interface
+from config import CONFIG
 from network_config import get_active_adapter
+from probe_attribution import ProbeRegistry
+from scanner import ping_host
 from traffic_database import save_traffic_capture
-from traffic_detection import evaluate_traffic
+from traffic_detection import compare_traffic_attribution, evaluate_traffic
+from windows_probe import WindowsEchoSender
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +34,41 @@ class MonitoringService:
 
         self.stop_event = threading.Event()
         self.threads = []
+        self.probe_registry = ProbeRegistry()
+        self.probe_sender = None
+        self.attribution_failed = threading.Event()
+        self.attribution_lock = threading.Lock()
+
+    def disable_attribution(self):
+        with self.attribution_lock:
+            if not self.attribution_failed.is_set():
+                self.attribution_failed.set()
+                logger.warning(
+                    "Tagged probes unavailable. Using ordinary ping and raw metrics.",
+                    exc_info=True,
+                )
+
+    def probe_for_adapter(self, local_ip):
+        if self.attribution_failed.is_set():
+            return ping_host
+        try:
+            adapter_id = get_capture_interface(local_ip).network_name
+        except RuntimeError:
+            self.disable_attribution()
+            return ping_host
+
+        def probe(target):
+            if not self.attribution_failed.is_set():
+                try:
+                    return self.probe_sender.send(
+                        self.probe_registry, adapter_id, local_ip, target,
+                        timeout_ms=CONFIG.discovery.ping_timeout_ms,
+                    )
+                except (OSError, RuntimeError):
+                    self.disable_attribution()
+            return ping_host(target)
+
+        return probe
 
     def active_worker(self):
 
@@ -43,7 +82,8 @@ class MonitoringService:
                 try:
                     run_scan(
                         max_workers=self.max_workers,
-                        resolve_names=self.resolve_names
+                        resolve_names=self.resolve_names,
+                        probe_factory=self.probe_for_adapter
                     )
 
                 except Exception:
@@ -93,10 +133,16 @@ class MonitoringService:
 
                     local_ip = adapter["ip"]
 
+                    registry = None
+                    if not self.attribution_failed.is_set():
+                        registry = self.probe_registry
                     stats = capture_traffic(
                         local_ip=local_ip,
-                        duration=self.capture_duration
+                        duration=self.capture_duration,
+                        registry=registry
                     )
+                    if self.attribution_failed.is_set():
+                        stats.attribution = None
 
                     capture_id = save_traffic_capture(
                         local_ip,
@@ -134,6 +180,14 @@ class MonitoringService:
                         capture_id,
                         len(detections)
                     )
+                    if stats.attribution is not None:
+                        try:
+                            compare_traffic_attribution(capture_id)
+                        except Exception:
+                            logger.exception(
+                                "Capture %d attribution comparison failed.",
+                                capture_id,
+                            )
 
                 except Exception:
                     logger.exception(
@@ -162,6 +216,12 @@ class MonitoringService:
         configure_database()
 
         self.stop_event.clear()
+        self.attribution_failed.clear()
+        self.probe_registry = ProbeRegistry()
+        try:
+            self.probe_sender = WindowsEchoSender()
+        except (OSError, AttributeError):
+            self.disable_attribution()
 
         self.threads = [
             threading.Thread(

@@ -22,6 +22,15 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class CaptureAttribution:
+    adapter_id: str
+    packets: int = 0
+    total_bytes: int = 0
+    outbound_bytes: int = 0
+    flows: Counter = field(default_factory=Counter)
+
+
+@dataclass
 class TrafficStats:
     packets: int = 0
     total_bytes: int = 0
@@ -32,6 +41,7 @@ class TrafficStats:
     endpoints: Counter = field(default_factory=Counter)
     flows: Counter = field(default_factory=Counter)
     duration: float = 0.0
+    attribution: CaptureAttribution | None = None
 
 
 def get_capture_interface(local_ip):
@@ -69,8 +79,12 @@ def classify_protocol(packet):
     return "Other"
 
 
-def process_packet(packet, stats, local_mac):
+def process_packet(packet, stats, local_mac, *, matched=False):
     size = len(packet)
+    attribution = stats.attribution if matched else None
+    if attribution is not None:
+        attribution.packets += 1
+        attribution.total_bytes += size
 
     stats.packets += 1
     stats.total_bytes += size
@@ -84,6 +98,8 @@ def process_packet(packet, stats, local_mac):
 
         if source_mac == local_mac:
             stats.outbound_bytes += size
+            if attribution is not None:
+                attribution.outbound_bytes += size
 
         elif destination_mac == local_mac:
             stats.inbound_bytes += size
@@ -133,14 +149,24 @@ def process_packet(packet, stats, local_mac):
     )
 
     stats.flows[flow] += size
+    if attribution is not None:
+        attribution.flows[flow] += size
 
 
-def capture_traffic(local_ip, duration=30):
+def capture_traffic(local_ip, duration=30, *, registry=None):
     interface = get_capture_interface(local_ip)
 
     local_mac = interface.mac.lower()
 
     stats = TrafficStats()
+    if registry is not None:
+        stats.attribution = CaptureAttribution(interface.network_name)
+
+    def observe(packet):
+        matched = registry is not None and registry.matches(
+            packet, interface.network_name
+        )
+        process_packet(packet, stats, local_mac, matched=matched)
 
     logger.info(
         "Capturing traffic on %s for %d seconds",
@@ -153,11 +179,7 @@ def capture_traffic(local_ip, duration=30):
     sniff(
         iface=interface,
         timeout=duration,
-        prn=lambda packet: process_packet(
-            packet,
-            stats,
-            local_mac
-        ),
+        prn=observe,
         store=False
     )
 

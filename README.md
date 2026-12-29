@@ -68,7 +68,29 @@ Successfully scanned a local /24 network containing 254 usable IPv4 addresses an
 
 ## Current Limitations
 
-The current implementation is Windows-specific and uses sequential ICMP scanning. Devices that block ICMP requests may not be discovered. Network adapter selection currently uses a simplified heuristic.
+Windows is required for active scanning. Devices that block ICMP requests
+may go undiscovered, and adapter selection uses a simplified heuristic.
+
+### Monitoring-generated traffic attribution
+
+In service mode, Windows IP Helper sends tagged IPv4 echo probes. Capture
+matches requests and replies by token, adapter, and endpoint direction.
+All packets still count toward raw capture totals, protocols, and flows.
+A companion SQLite record holds matched totals for each measured capture.
+Older and standalone captures can lack a companion record. A measured
+capture can also report zero matches.
+
+The service logs raw and adjusted rates for comparison. Adjusted thresholds
+use preceding captures with comparable durations from the same adapter,
+local IP, and attribution method. Passive alerts use the raw detector.
+Service mode falls back to ordinary Windows ping and raw metrics if the
+tagged backend fails.
+
+Attribution covers visible, matched IPv4 echoes. ARP, DNS, ICMP errors, and
+echoes that arrive after token expiry remain in the raw and adjusted
+measurements when captured. An adjusted flow remains present if any of its
+packets are unmatched. Capture visibility, packet loss, and Windows RTT
+resolution limit what this comparison can show.
 
 ## Purpose
 

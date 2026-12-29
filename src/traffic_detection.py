@@ -27,6 +27,17 @@ CAPTURE_METRICS_SQL = """
     FROM traffic_captures c
 """
 
+ADJUSTED_METRICS_SQL = """
+    SELECT
+        c.id, c.local_ip, c.duration_seconds, a.adapter_id, a.method,
+        c.total_bytes - a.matched_bytes AS total_bytes,
+        c.outbound_bytes - a.matched_outbound_bytes AS outbound_bytes,
+        c.packets - a.matched_packets AS packets,
+        c.flow_count - a.matched_only_flows AS flow_count
+    FROM (""" + CAPTURE_METRICS_SQL + """) c
+    JOIN traffic_attribution a ON a.capture_id = c.id
+"""
+
 
 def get_capture_metrics(connection, capture_id):
     return connection.execute(
@@ -37,14 +48,18 @@ def get_capture_metrics(connection, capture_id):
     ).fetchone()
 
 
-def get_baseline(connection, capture):
+def get_baseline(connection, capture, *, adjusted=False):
     settings = CONFIG.passive_detection
+    query = ADJUSTED_METRICS_SQL if adjusted else CAPTURE_METRICS_SQL
+    scope = "AND a.adapter_id = ? AND a.method = ?" if adjusted else ""
+    scope_params = (capture["adapter_id"], capture["method"]) if adjusted else ()
 
     return connection.execute(
-        CAPTURE_METRICS_SQL + """
+        query + """
             WHERE c.id < ?
               AND c.local_ip = ?
               AND c.duration_seconds BETWEEN ? AND ?
+        """ + scope + """
             ORDER BY c.id DESC
             LIMIT ?
         """,
@@ -55,6 +70,7 @@ def get_baseline(connection, capture):
             * settings.min_duration_ratio,
             capture["duration_seconds"]
             * settings.max_duration_ratio,
+            *scope_params,
             settings.max_baseline_captures
         )
     ).fetchall()
@@ -160,7 +176,9 @@ def get_rules():
 def evaluate_capture_metrics(
     connection,
     capture,
-    rules
+    rules,
+    *,
+    adjusted=False
 ):
     settings = CONFIG.passive_detection
 
@@ -169,7 +187,8 @@ def evaluate_capture_metrics(
 
     baseline = get_baseline(
         connection,
-        capture
+        capture,
+        adjusted=adjusted
     )
 
     if len(baseline) < settings.min_baseline_captures:
@@ -214,6 +233,47 @@ def evaluate_capture_metrics(
         }
 
     return evaluations
+
+
+def compare_traffic_attribution(capture_id):
+    """Compare raw and adjusted measurements without changing alert state."""
+    connection = get_connection()
+    connection.row_factory = sqlite3.Row
+    try:
+        adjusted = connection.execute(
+            ADJUSTED_METRICS_SQL + " WHERE c.id = ?", (capture_id,)
+        ).fetchone()
+        if adjusted is None:
+            return None
+
+        raw = get_capture_metrics(connection, capture_id)
+        rules = get_rules()
+        comparison = {
+            "raw_metrics": calculate_metrics(raw),
+            "adjusted_metrics": calculate_metrics(adjusted),
+            "raw_evaluations": evaluate_capture_metrics(connection, raw, rules),
+            "adjusted_evaluations": evaluate_capture_metrics(
+                connection, adjusted, rules, adjusted=True
+            ),
+        }
+        adjusted_evaluations = comparison["adjusted_evaluations"]
+        adjusted_exceedances = None
+        if adjusted_evaluations is not None:
+            adjusted_exceedances = [
+                rule for rule, result in adjusted_evaluations.items()
+                if result["anomalous"]
+            ]
+        logger.info(
+            "Capture %d attribution comparison | raw rates %s | adjusted rates %s | "
+            "adjusted threshold exceedances %s",
+            capture_id,
+            comparison["raw_metrics"],
+            comparison["adjusted_metrics"],
+            "baseline warming up" if adjusted_exceedances is None else adjusted_exceedances,
+        )
+        return comparison
+    finally:
+        connection.close()
 
 
 def has_consecutive_results(

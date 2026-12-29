@@ -4,6 +4,9 @@ from datetime import datetime, timezone
 from database import get_connection
 
 
+ATTRIBUTION_METHOD = "windows-icmp-echo-v1"
+
+
 def initialize_traffic_database():
     connection = get_connection()
 
@@ -60,6 +63,21 @@ def initialize_traffic_database():
 
                 CREATE INDEX IF NOT EXISTS idx_flow_destination
                 ON traffic_flows(destination_ip);
+
+                CREATE TABLE IF NOT EXISTS traffic_attribution (
+                    capture_id INTEGER PRIMARY KEY,
+                    adapter_id TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    matched_packets INTEGER NOT NULL CHECK (matched_packets >= 0),
+                    matched_bytes INTEGER NOT NULL CHECK (matched_bytes >= 0),
+                    matched_outbound_bytes INTEGER NOT NULL CHECK (
+                        matched_outbound_bytes BETWEEN 0 AND matched_bytes
+                    ),
+                    matched_only_flows INTEGER NOT NULL CHECK (matched_only_flows >= 0),
+                    FOREIGN KEY (capture_id)
+                    REFERENCES traffic_captures(id)
+                    ON DELETE CASCADE
+                );
             """)
 
     finally:
@@ -124,6 +142,24 @@ def save_traffic_capture(local_ip, stats):
                 (capture_id, *flow, size)
                 for flow, size in stats.flows.items()
             ])
+
+            attribution = stats.attribution
+            if attribution is not None:
+                matched_only_flows = sum(
+                    size == stats.flows[flow]
+                    for flow, size in attribution.flows.items()
+                )
+                connection.execute("""
+                    INSERT INTO traffic_attribution (
+                        capture_id, adapter_id, method, matched_packets,
+                        matched_bytes, matched_outbound_bytes, matched_only_flows
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    capture_id, attribution.adapter_id, ATTRIBUTION_METHOD,
+                    attribution.packets, attribution.total_bytes,
+                    attribution.outbound_bytes, matched_only_flows
+                ))
 
         return capture_id
 

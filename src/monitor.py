@@ -14,7 +14,12 @@ from assets import update_assets
 logger = logging.getLogger(__name__)
 
 
-def run_scan(max_workers=32, resolve_names=False):
+def run_scan(
+    max_workers=32,
+    resolve_names=False,
+    *,
+    probe_factory=None,
+):
     adapter = get_active_adapter()
 
     if adapter is None:
@@ -35,9 +40,11 @@ def run_scan(max_workers=32, resolve_names=False):
 
     start = time.perf_counter()
 
+    probe = None if probe_factory is None else probe_factory(ip)
     results = scan_network(
         hosts,
-        max_workers=max_workers
+        max_workers=max_workers,
+        probe=probe
     )
 
     duration = time.perf_counter() - start
