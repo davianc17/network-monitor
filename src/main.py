@@ -141,28 +141,20 @@ def display_alerts(open_only=False, source=None):
         if alert["capture_id"] is not None:
             print("Capture ID:", alert["capture_id"])
 
-        if alert["current_value"] is not None:
-            unit = alert["unit"]
+        unit = alert["unit"] or ""
 
-            print(
-                f"Observed: "
-                f"{alert['current_value']:.2f} {unit}"
-            )
+        for key, label in (
+            ("current_value", "Observed"),
+            ("baseline_value", "Baseline"),
+            ("threshold", "Threshold"),
+        ):
+            value = alert[key]
 
-            print(
-                f"Baseline: "
-                f"{alert['baseline_value']:.2f} {unit}"
-            )
+            if value is not None:
+                print(f"{label}: {value:.2f} {unit}".rstrip())
 
-            print(
-                f"Threshold: "
-                f"{alert['threshold']:.2f} {unit}"
-            )
-
-            print(
-                "Baseline samples:",
-                alert["baseline_samples"]
-            )
+        if alert["baseline_samples"] is not None:
+            print("Baseline samples:", alert["baseline_samples"])
 
         print(
             "Acknowledged:",
