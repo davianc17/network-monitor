@@ -11,7 +11,7 @@ from service import MonitoringService
 from traffic_database import get_traffic_history, initialize_traffic_database
 from traffic_database import save_traffic_capture
 from traffic_detection import compare_traffic_attribution
-from test_probe_attribution import ADAPTER, SOURCE, TARGET, echo
+from packet_support import ADAPTER, SOURCE, TARGET, echo
 
 
 LOCAL_MAC = "02:00:00:00:00:01"

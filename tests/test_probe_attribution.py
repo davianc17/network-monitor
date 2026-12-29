@@ -4,27 +4,12 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
 
-from scapy.layers.inet import ICMP, IP
-from scapy.layers.l2 import ARP, Ether
+from scapy.layers.l2 import ARP
 
 from models import PingResult
 from probe_attribution import ProbeRegistry, TOKEN_SIZE
 from windows_probe import WindowsEchoSender
-
-
-SOURCE = "192.0.2.1"
-TARGET = "192.0.2.2"
-ADAPTER = "test-adapter"
-
-
-def echo(payload, *, source=SOURCE, target=TARGET, kind=8, **ip_fields):
-    frame = (
-        Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
-        / IP(src=source, dst=target, **ip_fields)
-        / ICMP(type=kind)
-        / payload
-    )
-    return Ether(bytes(frame))
+from packet_support import ADAPTER, SOURCE, TARGET, echo
 
 
 class ProbeRegistryTests(unittest.TestCase):

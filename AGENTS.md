@@ -125,6 +125,10 @@ Implemented:
   with adjusted detection for comparison only
 - Optional external TOML configuration with validated settings,
   centralized defaults, and explicit CLI overrides
+- Automated backend suite with shared synthetic fixtures,
+  temporary SQLite databases, and statement and branch reports
+- GitHub Actions verification workflow with pinned Windows
+  toolchains, locked dependencies, and dependency audits
 
 Latest live verification:
 - An active scan completed successfully.
@@ -176,6 +180,49 @@ External configuration verification on December 29, 2026:
   backend and launcher modules parsed, and git diff --check
   passed. The full live baseline run preceded the external
   configuration changes.
+
+Automated testing verification on December 29, 2026:
+- Backend suite ran 52 tests. All 15 existing tests still
+  passed. Overall, 51 tests passed and one recorded a known
+  expected failure. There were no unexpected failures.
+- Coverage across src was 77.5% of statements and 62.8% of
+  branches, or 74.1% combined. The report measures the main
+  test process; the separate TOML/CLI subprocess test passed.
+- The suite covered IPv4 subnet and adapter parsing,
+  concurrent ping, asset upserts, active and passive alert
+  lifecycles, threshold math, alert replay, attribution and
+  fallback, SQLite migration and rollback, TOML and CLI
+  precedence, and in-process FastAPI requests.
+- The frontend production build passed. Vite emitted a
+  non-blocking React Compiler Runtime directive warning.
+  Starlette emitted an HTTPX TestClient deprecation warning.
+- Verification used synthetic data and temporary databases.
+  No production code changes were needed for this milestone.
+
+CI verification on December 29, 2026:
+- A clean Python 3.12.10 virtual environment installed 52 hash-locked
+  packages. Declared requirements, pip check, and Ruff checks passed.
+- The locked backend ran 54 cases with 53 passes and the existing
+  expected device-change replay failure. The two added cases cover
+  failed SQLite migration rollback and invalid TOML at CLI startup.
+  Combined coverage remained 74.1%.
+- Two independent frontend installs and builds with Node.js 26.15.1
+  and npm 11.21.3 produced 19 files each with identical relative paths
+  and SHA-256 digests. Frontend lint emitted six warnings per run.
+- Both dependency audits reported zero known advisories for the tested
+  versions at verification time.
+- Workflow YAML and event, permission, runner, and action pin checks
+  passed locally. GitHub-hosted execution remains pending.
+
+Session closeout on December 29, 2026:
+- Claude Code and Gemini CLI have root instruction files that import this
+  file. Import targets and handoff links were checked locally.
+- Testing, benchmark documentation, CI, and handoff changes are
+  uncommitted. The hosted CI run awaits approval to publish the workflow.
+  See [docs/handoff.md](docs/handoff.md) for the exact working-tree status
+  and next steps.
+- All session-started monitoring, build, and test operations had exited.
+  The closeout review collected no new benchmark measurements.
 
 ## External Configuration
 
@@ -255,22 +302,17 @@ the same telemetry.
    - Verified default behavior, input validation, and settings precedence.
 
 3. Automated testing
-   - Subnet calculations and input validation.
-   - Network adapter parsing.
-   - Scanner behavior using mocked subprocesses.
-   - Asset persistence.
-   - Alert lifecycle and idempotency.
-   - Statistical threshold calculations.
-   - Confirmation and recovery sequences.
-   - Database compatibility and migrations.
-   - API endpoint behavior.
-   - Use synthetic traffic and temporary databases.
+   - Backend regression suite and coverage reporting are implemented.
+   - Follow up on the expected failure for resolved device-change alert
+     replay. Expand discovery, enrichment, and capture protocol coverage
+     as those areas change.
 
 4. GitHub Actions CI/CD
-   - Backend tests and linting.
-   - Frontend type checking and production builds.
-   - Dependency and security checks where appropriate.
-   - Reproducible development environments.
+   - Verification workflow implemented and exercised locally:
+     backend tests, coverage and lint, frontend lint and build,
+     dependency audits, and locked Windows toolchains.
+   - Verify the first hosted run after approval to publish the workflow.
+     Deployment is a separate milestone.
 
 5. Deployment architecture
    - Separate host-level packet collection from the API
@@ -310,11 +352,44 @@ Do not begin subsequent milestones automatically.
 - Configuration changes require restarting the affected
   processes. A combined live launcher run with custom TOML
   settings has not been exercised.
+- The Python CI lock targets Windows x64 and CPython 3.12.
+  Build reproducibility was measured on one Windows environment.
+  Hosted execution and cross-platform equivalence remain unverified.
 - Sustained anomalies can influence historical baselines.
 - Detection sequences do not yet enforce maximum time gaps.
 - Network scope currently depends on local IP.
-- Automated detection lifecycle tests remain outstanding.
+- Replaying the same scan can duplicate resolved NEW_DEVICE
+  and MAC_CHANGED alert history. The suite tracks this as an
+  expected failure. Open-alert replay and passive confirmation
+  and recovery are covered separately.
+- Localized or multiline ipconfig output, full malformed-IP
+  validation, and more capture protocol and device enrichment
+  paths are outside the current automated coverage.
 - The API is intended for local access and lacks authentication.
+
+## Engineering Benchmarks and Metrics
+
+- Maintain docs/benchmarks.md as the append-only history of
+  verified performance, scalability, reliability, security,
+  automated testing, and optimization measurements. Update it
+  after every relevant engineering milestone.
+- For each measurement record the date and Git revision or
+  working-tree state, component, environment, dataset size,
+  method, reproduction commands, sample size, run count, and
+  limitations or sources of error. Report baseline and changed
+  values with absolute and percentage deltas where comparable.
+  State when no comparable baseline exists.
+- Use repeatable benchmark scripts where appropriate. Prefer
+  repeated runs, include spread, and keep synthetic workloads,
+  live measurements, and historical reports clearly labeled.
+  Preserve previous results and explain any method changes
+  before comparing results across milestones.
+- Keep a concise summary of the strongest verified evidence
+  in README.md and maintain potential resume accomplishments
+  in docs/benchmarks.md. Quantify only what the evidence
+  supports. Never publish private telemetry, secrets, packet
+  captures, or private logs. Record the limits of each security
+  check without generalizing it into a security guarantee.
 
 ## Security and Privacy
 
@@ -361,6 +436,14 @@ Use live network commands only with user authorization.
 
 ## Workflow
 
+Keep this file canonical across coding agents. Claude Code and Gemini
+CLI import it from their root project instruction files. Read
+[docs/handoff.md](docs/handoff.md) before resuming work in a new session.
+Refresh the handoff after each milestone and before switching coding
+agents. Record the current Git state, verified results, and the next
+action with any approvals or dependencies. Keep quantitative history
+in [docs/benchmarks.md](docs/benchmarks.md).
+
 For substantial changes:
 1. Inspect relevant files and Git status.
 2. Explain the proposed architecture and tradeoffs.
@@ -374,6 +457,9 @@ For substantial changes:
    implementation progress, verification actually performed,
    known limitations, and remaining roadmap items. Preserve
    the existing architecture and development preferences.
+   For milestones with quantitative verification, also update
+   docs/benchmarks.md and refresh the README summary where useful.
+   Refresh docs/handoff.md with the current worktree state.
 10. Recommend a descriptive commit message.
 
 Never claim that a test passed unless it was actually run.

@@ -44,11 +44,26 @@ cd network-monitor
 python src/main.py
 ```
 
-No external Python dependencies are currently required.
+Install the backend dependencies with `python -m pip install -r requirements.txt`
+before running the monitor.
 
-## Initial Results
+## Verified engineering results
 
-Successfully scanned a local /24 network containing 254 usable IPv4 addresses and identified 10 ICMP-responsive hosts.
+- Ran seven scans and 12 captures in a six-minute live service check.
+  Both workers shut down cleanly, and the isolated SQLite database passed
+  integrity and foreign-key checks. Attribution reduced the mean flow rate
+  by about 11% in that run. Raw metrics continued to drive alerts.
+- Ran 54 backend regression cases with 53 passes and one tracked expected
+  failure. Backend coverage reached 77.5% of statements and 62.8% of branch
+  outcomes. The frontend production build passed.
+- Reproduced all 19 frontend build files byte-for-byte across two clean
+  local installs from the same lockfile and Windows toolchain.
+- Measured a 36.7 ms median cost (+31.5%) for attribution in an offline replay
+  of 5,760 synthetic frames, over seven runs per mode. Raw counters agreed
+  in every run.
+
+Methods, historical results, limitations, and portfolio or resume candidates
+are maintained in [Engineering benchmarks and verification](docs/benchmarks.md).
 
 ## Optional configuration
 
@@ -89,6 +104,55 @@ The launcher uses the configured loopback API address and port and sets the
 dashboard API URL when the address or port changes. If starting Uvicorn
 directly, pass the desired loopback `--host` and `--port` to Uvicorn.
 Set `VITE_API_URL` for a separately launched dashboard if the API URL changes.
+
+## Automated tests
+
+From the repository root in PowerShell, install the development dependencies,
+run the backend suite, and print statement and branch coverage:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = "src"
+python -m coverage run -m unittest discover -s tests -v
+python -m coverage report
+```
+
+The suite uses synthetic packets, mocked network commands, and disposable
+SQLite databases. FastAPI requests run in process. The coverage report covers
+the backend modules in `src/`. Run `npm.cmd run build` from `frontend` to
+verify the production frontend bundle separately.
+
+### Continuous integration
+
+[The Windows CI workflow](.github/workflows/ci.yml) runs on pull requests to
+`main`, pushes to `main`, and manual dispatch. It checks the backend with
+Python 3.12.10 and the frontend with Node.js 26.15.1. The backend installs a
+Windows x64 dependency set with artifact hashes and checks that it satisfies
+the development requirements. The frontend uses `npm ci` and the existing
+lockfile.
+
+CI runs focused Python lint, backend tests with coverage, frontend lint and
+type checking, a production build, and dependency audits. The backend audit
+checks for known advisories in the pinned set. The npm audit fails on high or
+critical advisories. The workflow uses read-only GitHub permissions.
+
+To reproduce the backend CI checks on Windows from the repository root:
+
+```powershell
+python -m venv .venv\ci-local
+$ciPython = ".venv\ci-local\Scripts\python.exe"
+& $ciPython -m pip install --require-hashes -r requirements-ci.txt
+& $ciPython -m pip install --dry-run --no-index -r requirements-dev.txt
+& $ciPython -m pip check
+$env:PYTHONPATH = "src"
+& $ciPython -m ruff check --select E9,F63,F7,F82 src tests benchmarks run.py
+& $ciPython -B -m coverage run -m unittest discover -s tests -v
+& $ciPython -B -m coverage report
+& $ciPython -m pip_audit --require-hashes --disable-pip -r requirements-ci.txt
+```
+
+For the frontend job, use `npm.cmd ci --no-audit`, `npm.cmd run lint -- src`,
+`npm.cmd run build`, and `npm.cmd audit --audit-level=high` from `frontend`.
 
 ## Development Roadmap
 

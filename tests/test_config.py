@@ -120,3 +120,17 @@ with patch.multiple(main, initialize_database=lambda: None,
             cwd=ROOT, env=environment, capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_invalid_toml_stops_cli_before_dispatch(self):
+        self.write("[capture]\nduration_seconds = 3601\n")
+        result = subprocess.run(
+            [sys.executable, "-B", "src/main.py", "--help"],
+            cwd=ROOT,
+            env={**os.environ, "NETWORK_MONITOR_CONFIG": str(self.path)},
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("capture.duration_seconds must be between 1 and 3600", result.stderr)
+        self.assertNotIn("usage:", result.stdout)

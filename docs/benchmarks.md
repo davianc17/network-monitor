@@ -1,0 +1,191 @@
+# Engineering benchmarks and verification
+
+This record contains shareable engineering measurements. Historical reports,
+reproduced runs, and synthetic benchmarks are labeled separately. Keep prior
+results when adding a comparable run. Record the revision, commands, environment,
+workload, sample sizes, absolute and percentage changes, and measurement limits.
+Keep private capture data, addresses, credentials, and logs out of this record.
+
+## 2026-12-29 — Synthetic packet accounting and attribution
+
+**Status:** Repeated offline benchmark. Production code at `223816e`.
+The benchmark script and testing changes were in the working tree.
+
+**Environment and workload:** Windows 11 AMD64, Python 3.12.10, Scapy 2.8.0.
+One Python process replayed 192 distinct decoded Ethernet frames covering 32
+synthetic peers. Each timed run processed 5,760 frames, including 1,920 tagged
+echo requests or replies. The mix also included ordinary ICMP, TCP, UDP, and ARP.
+
+**Method:** Run the same workload through raw packet accounting and through raw
+accounting with registry matching enabled. One warm-up and seven measured runs
+per mode. Mode order alternated. The script verifies each synthetic label,
+the total matched packet count, and that all raw counters agree between modes.
+
+From the repository root with the Python dependencies installed:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -B benchmarks/packet_accounting.py --rounds 30 --repeats 7
+```
+
+| Metric | Raw accounting | With attribution | Change |
+| --- | ---: | ---: | ---: |
+| Median elapsed time | 116.499 ms | 153.216 ms | +36.718 ms (+31.5%) |
+| Median throughput | 49,442.6 frames/s | 37,593.9 frames/s | −11,848.7 frames/s (−24.0%) |
+| Observed elapsed range | 113.184–122.291 ms | 143.564–159.638 ms | — |
+
+Measured elapsed times in milliseconds, in run order:
+raw 116.499, 113.184, 114.423, 120.361, 115.748, 120.971, 122.291.
+Attributed 147.047, 156.397, 153.216, 159.638, 154.112, 148.232, 143.564.
+Deltas were calculated before rounding. All correctness checks passed.
+
+**Limits:** The timers exclude frame construction, packet decoding, Npcap,
+probe generation, registry writes, SQLite, and concurrent capture. The workload
+reuses decoded objects and freezes the registry clock. CPU scheduling, cache
+effects, and the unusually high tagged share can affect the result. These
+rates describe a replay workload and do not establish a live capture ceiling.
+
+## 2026-12-29 — Live service stability and attribution
+
+**Status:** Observed live verification, one full minimum-baseline run on the
+working tree before attribution was committed as `fe50999`. Two earlier
+single-target smoke checks exercised the Windows sender and capture path.
+
+**Environment and workload:** Non-elevated Windows, Scapy/Npcap, one adapter on
+an authorized IPv4 subnet, and an isolated SQLite database. Default cadence of
+60 seconds between scan starts and 30 seconds per capture.
+
+**Method:** The isolated harness started `MonitoringService` with the default
+settings and stopped it through the normal stop path after two adjusted
+evaluations. It compared raw rates and rates after removing positively matched
+scanner echoes. Raw metrics continued to drive alerts. The isolated harness
+was run interactively and was not retained. The standard service entry point
+for equivalent cadence is shown below. Use it only with authorization and an
+isolated test workspace and database.
+
+```powershell
+python src/main.py --service --interval 60 --duration 30
+```
+
+Collect at least 12 compatible captures, stop after two adjusted evaluations,
+then check `PRAGMA integrity_check` and `PRAGMA foreign_key_check` against
+the isolated database. Service logs provide the raw and adjusted comparison.
+
+**Results:** Seven scans and 12 captures completed in 368.7 seconds. All 12
+captures were evaluated on the raw basis, and the adjusted detector evaluated
+the final two against 10 and 11 prior samples. Mean adjusted flow rate was
+about 11% lower. Mean bandwidth, packet rate, and outbound throughput each
+changed by less than 1%. The public record reports relative changes only.
+Neither basis exceeded a passive threshold in those two evaluations. There
+were zero worker errors, zero attribution fallbacks, zero foreign-key
+violations, and no workers left running. SQLite reported `ok` in WAL mode.
+The earlier control matched the tagged request and reply and left the two
+ordinary ping packets unmatched.
+
+**Limits:** One subnet, one adapter, and one roughly six-minute window.
+Ordinary traffic was uncontrolled. The control verifies discrimination for
+that probe pair and does not estimate recall for all probes. The run does not
+establish an uptime rate, false-positive reduction, or live recovery behavior.
+Traffic aggregates and packet details from the network are excluded here.
+
+## 2026-12-29 — Backend regression suite and frontend build
+
+**Status:** Reproduced on Windows with Python 3.12, an uncommitted testing
+milestone over `223816e`, and unchanged production code. The preceding milestone
+ran 15 passing tests. The expanded suite uses synthetic fixtures, mocked
+network commands, in-process FastAPI requests, and temporary SQLite databases.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = "src"
+python -B -m coverage run -m unittest discover -s tests -v
+python -B -m coverage report
+Push-Location frontend
+npm.cmd run build
+Pop-Location
+```
+
+**Results:** Final measured suite of 52 cases, 51 passes and one expected
+failure, with no unexpected failures. The original 15 still passed.
+The suite added 37 cases (+246.7%) and 36 passing cases (+240.0%). There is
+no comparable earlier coverage measurement. The final report covered
+1,214 of 1,567 statements (77.5%), 289 of 460 branch outcomes (62.8%), and
+74.1% combined across `src/`. The frontend production build passed.
+
+**Limits:** Counts measure breadth and do not establish defect rates.
+Coverage measures execution in the main test process. The separate CLI
+subprocess passed and is outside that measurement. The expected failure
+documents duplicate resolved device-change alerts on scan replay.
+Starlette emitted a TestClient deprecation warning and Vite emitted a
+React Compiler Runtime bundling warning.
+
+## 2026-12-27 — Initial IPv4 discovery
+
+**Status:** Historical project report first recorded in README at `0aa4c35`.
+It reported scanning a /24 with 254 usable addresses and identifying 10
+ICMP-responsive hosts. This is the original report and has not been
+independently reproduced against the same environment.
+
+**Method and limits:** The README identified Windows ICMP discovery and
+documented `python src/main.py`. It did not record timings, hardware,
+repeat count, loss, or a comparable baseline. The host count is reachability
+at the time of the scan, rather than a device inventory or throughput metric.
+
+## 2026-12-29 — Locked CI verification and frontend reproducibility
+
+**Status:** Reproduced locally. Uncommitted CI and test changes over
+`223816e`. The [GitHub Actions workflow](../.github/workflows/ci.yml) has
+not run on a hosted runner.
+
+**Environment and method:** Windows 11 x64, Python 3.12.10, Node.js 26.15.1,
+and npm 11.21.3. A clean Python virtual environment installed 52 packages
+from the hash-locked Windows requirements. The final backend run checked
+the declared requirements, dependency consistency, Ruff rules, tests and
+coverage, and known advisories. See the [CI reproduction instructions](../README.md#continuous-integration).
+
+For the frontend comparison, copy `src/`, `public/`, the package files,
+Vite and TypeScript settings, lint configuration, and `index.html` into each
+of two empty directories. In each, run the following and compare the ordered
+relative paths and SHA-256 digests:
+
+```powershell
+npm.cmd ci --no-audit
+npm.cmd run lint -- src
+npm.cmd run build
+npm.cmd audit --audit-level=high
+Get-ChildItem dist -Recurse -File | ForEach-Object {
+    [PSCustomObject]@{
+        Path = Resolve-Path -LiteralPath $_.FullName -Relative
+        SHA256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }
+} | Sort-Object Path
+```
+
+**Results:** 54 backend cases, up two from 52 (+3.8%), with 53 passes and
+one existing expected failure. The new cases verified that a failed legacy
+SQLite migration preserves the original schema and data, and that invalid
+TOML stops CLI dispatch. Combined coverage held at 74.1%. Python lint and
+dependency checks passed. Both clean frontend builds produced 19 files,
+with zero path or digest differences. Frontend lint passed with six warnings
+per run. Both dependency audits returned zero known findings for the versions
+checked on that date.
+
+**Limits:** One OS and toolchain combination and two frontend builds. The
+Python lock pins distribution artifacts, including the source distribution
+where a wheel is unavailable. It does not establish bit-for-bit backend
+builds. Advisory results depend on registry data at query time. Existing
+Starlette and Vite warnings remain. Workflow parsing and policy checks ran
+locally, with hosted execution still pending.
+
+## Potential resume-ready accomplishments
+
+- Built IPv4 echo attribution that preserves raw capture accounting and
+  supports comparison-only detection. Validated an adjusted baseline across
+  12 live captures and seven scans with clean shutdown and SQLite integrity.
+- Expanded backend regression coverage from 15 to 52 cases, including
+  detection lifecycles, database migrations, API behavior, and configuration
+  precedence. Measured 77.5% statement and 62.8% branch coverage.
+- Built a repeatable offline packet-accounting benchmark that measures the
+  cost of attribution and checks classification and raw counter equality.
+- Added locked Windows CI verification and confirmed identical SHA-256
+  digests for all 19 files from two independent local frontend builds.
