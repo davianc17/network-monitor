@@ -1,10 +1,56 @@
 import logging
-from datetime import datetime, timezone
+import sqlite3
 
+from datetime import datetime, timezone
 from database import get_connection
 
-
 logger = logging.getLogger(__name__)
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def create_alert_table(connection):
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            id INTEGER PRIMARY KEY,
+            rule TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'active',
+            status TEXT NOT NULL DEFAULT 'open',
+            first_seen TEXT NOT NULL,
+            last_seen TEXT NOT NULL,
+            resolved_at TEXT,
+            acknowledged_at TEXT,
+            occurrences INTEGER NOT NULL DEFAULT 1,
+            scan_id INTEGER,
+            capture_id INTEGER,
+            current_value REAL,
+            baseline_value REAL,
+            threshold REAL,
+            unit TEXT,
+            baseline_samples INTEGER,
+
+            FOREIGN KEY (scan_id)
+                REFERENCES scans(id),
+
+            FOREIGN KEY (capture_id)
+                REFERENCES traffic_captures(id),
+
+            CHECK (
+                (source = 'active'
+                    AND scan_id IS NOT NULL
+                    AND capture_id IS NULL)
+                OR
+                (source = 'passive'
+                    AND capture_id IS NOT NULL
+                    AND scan_id IS NULL)
+            )
+        )
+    """)
 
 
 def initialize_alerts():
@@ -12,69 +58,199 @@ def initialize_alerts():
 
     try:
         with connection:
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS alerts (
-                    id INTEGER PRIMARY KEY,
-                    rule TEXT NOT NULL,
-                    severity TEXT NOT NULL,
-                    subject TEXT NOT NULL,
-                    message TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'open',
-                    first_seen TEXT NOT NULL,
-                    last_seen TEXT NOT NULL,
-                    resolved_at TEXT,
-                    occurrences INTEGER NOT NULL DEFAULT 1,
-                    scan_id INTEGER NOT NULL,
-                    FOREIGN KEY (scan_id) REFERENCES scans(id)
-                );
+            connection.execute("BEGIN IMMEDIATE")
 
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(alerts)"
+                )
+            }
+
+            if columns and "source" not in columns:
+                connection.execute("""
+                    ALTER TABLE alerts
+                    RENAME TO alerts_legacy
+                """)
+
+                create_alert_table(connection)
+
+                connection.execute("""
+                    INSERT INTO alerts (
+                        id,
+                        rule,
+                        severity,
+                        subject,
+                        message,
+                        source,
+                        status,
+                        first_seen,
+                        last_seen,
+                        resolved_at,
+                        occurrences,
+                        scan_id
+                    )
+                    SELECT
+                        id,
+                        rule,
+                        severity,
+                        subject,
+                        message,
+                        'active',
+                        status,
+                        first_seen,
+                        last_seen,
+                        resolved_at,
+                        occurrences,
+                        scan_id
+                    FROM alerts_legacy
+                """)
+
+                connection.execute(
+                    "DROP TABLE alerts_legacy"
+                )
+
+                logger.info(
+                    "Alert database migrated successfully."
+                )
+
+            else:
+                create_alert_table(connection)
+
+            connection.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS
-                idx_open_alert
-                ON alerts(rule, subject)
-                WHERE status = 'open';
-
-                CREATE INDEX IF NOT EXISTS idx_alert_status
-                ON alerts(status);
+                    idx_open_alert
+                ON alerts(source, rule, subject)
+                WHERE status = 'open'
             """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS
+                    idx_alert_status
+                ON alerts(status)
+            """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS
+                    idx_alert_capture
+                ON alerts(capture_id)
+            """)
+
     finally:
         connection.close()
 
 
-def create_alert(rule, severity, subject, message, scan_id):
+def create_alert(
+    rule,
+    severity,
+    subject,
+    message,
+    scan_id=None,
+    *,
+    capture_id=None,
+    current_value=None,
+    baseline_value=None,
+    threshold=None,
+    unit=None,
+    baseline_samples=None
+):
+    if (scan_id is None) == (capture_id is None):
+        raise ValueError(
+            "Provide exactly one scan ID or capture ID."
+        )
+
+    source = (
+        "passive"
+        if capture_id is not None
+        else "active"
+    )
+
     connection = get_connection()
-    now = datetime.now(timezone.utc).isoformat()
+    now = utc_now()
 
     try:
         with connection:
             cursor = connection.execute("""
                 INSERT INTO alerts (
-                    rule, severity, subject, message,
-                    first_seen, last_seen, scan_id
+                    rule,
+                    severity,
+                    subject,
+                    message,
+                    source,
+                    first_seen,
+                    last_seen,
+                    scan_id,
+                    capture_id,
+                    current_value,
+                    baseline_value,
+                    threshold,
+                    unit,
+                    baseline_samples
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (
+                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?
+                )
 
-                ON CONFLICT(rule, subject)
+                ON CONFLICT(source, rule, subject)
                 WHERE status = 'open'
 
                 DO UPDATE SET
-                    last_seen = excluded.last_seen,
+                    severity = excluded.severity,
                     message = excluded.message,
+                    last_seen = excluded.last_seen,
                     occurrences = alerts.occurrences + 1,
-                    scan_id = excluded.scan_id
+                    scan_id = excluded.scan_id,
+                    capture_id = excluded.capture_id,
+                    current_value = excluded.current_value,
+                    baseline_value = excluded.baseline_value,
+                    threshold = excluded.threshold,
+                    unit = excluded.unit,
+                    baseline_samples = excluded.baseline_samples
+
+                WHERE
+                    (
+                        excluded.source = 'active'
+                        AND excluded.scan_id > alerts.scan_id
+                    )
+                    OR
+                    (
+                        excluded.source = 'passive'
+                        AND excluded.capture_id > alerts.capture_id
+                    )
             """, (
-                rule, severity, subject, message,
-                now, now, scan_id
+                rule,
+                severity,
+                subject,
+                message,
+                source,
+                now,
+                now,
+                scan_id,
+                capture_id,
+                current_value,
+                baseline_value,
+                threshold,
+                unit,
+                baseline_samples
             ))
 
-            alert = connection.execute("""
-                SELECT occurrences
-                FROM alerts
-                WHERE rule = ?
-                AND subject = ?
-                AND status = 'open'
-            """, (rule, subject)).fetchone()
+            changed = cursor.rowcount
 
-        if alert and alert[0] == 1:
+            alert = connection.execute("""
+                SELECT id, occurrences
+                FROM alerts
+                WHERE source = ?
+                  AND rule = ?
+                  AND subject = ?
+                  AND status = 'open'
+            """, (
+                source,
+                rule,
+                subject
+            )).fetchone()
+
+        if changed and alert and alert[1] == 1:
             logger.warning(
                 "[%s] %s | %s",
                 severity.upper(),
@@ -82,24 +258,32 @@ def create_alert(rule, severity, subject, message, scan_id):
                 message
             )
 
+        return alert[0] if alert else None
+
     finally:
         connection.close()
 
 
-def resolve_alert(rule, subject):
+def resolve_alert(rule, subject, source="active"):
     connection = get_connection()
-    now = datetime.now(timezone.utc).isoformat()
 
     try:
         with connection:
             cursor = connection.execute("""
                 UPDATE alerts
-                SET status = 'resolved',
+                SET
+                    status = 'resolved',
                     resolved_at = ?
                 WHERE rule = ?
-                AND subject = ?
-                AND status = 'open'
-            """, (now, rule, subject))
+                  AND subject = ?
+                  AND source = ?
+                  AND status = 'open'
+            """, (
+                utc_now(),
+                rule,
+                subject,
+                source
+            ))
 
         if cursor.rowcount:
             logger.info(
@@ -108,25 +292,60 @@ def resolve_alert(rule, subject):
                 subject
             )
 
+        return cursor.rowcount > 0
+
     finally:
         connection.close()
 
 
-def get_alerts(open_only=False):
+def acknowledge_alert(alert_id):
     connection = get_connection()
-    connection.row_factory = __import__("sqlite3").Row
+
+    try:
+        with connection:
+            cursor = connection.execute("""
+                UPDATE alerts
+                SET acknowledged_at = ?
+                WHERE id = ?
+                  AND acknowledged_at IS NULL
+            """, (
+                utc_now(),
+                alert_id
+            ))
+
+        return cursor.rowcount > 0
+
+    finally:
+        connection.close()
+
+
+def get_alerts(open_only=False, source=None):
+    connection = get_connection()
+    connection.row_factory = sqlite3.Row
 
     try:
         query = "SELECT * FROM alerts"
+        conditions = []
+        parameters = []
 
         if open_only:
-            query += " WHERE status = 'open'"
+            conditions.append("status = 'open'")
+
+        if source is not None:
+            conditions.append("source = ?")
+            parameters.append(source)
+
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
 
         query += " ORDER BY id DESC"
 
         return [
             dict(row)
-            for row in connection.execute(query)
+            for row in connection.execute(
+                query,
+                parameters
+            )
         ]
 
     finally:

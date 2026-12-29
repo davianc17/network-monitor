@@ -3,10 +3,22 @@ import logging
 
 from database import initialize_database
 from monitor import run_scan, run_monitor
-from alerts import initialize_alerts, get_alerts
-from assets import initialize_assets, get_assets, label_asset
+
+from alerts import (
+    initialize_alerts,
+    get_alerts,
+    acknowledge_alert
+)
+
+from assets import (
+    initialize_assets,
+    get_assets,
+    label_asset
+)
+
 from capture import capture_traffic, display_traffic
 from network_config import get_active_adapter
+from traffic_detection import evaluate_traffic
 
 from traffic_database import (
     initialize_traffic_database,
@@ -93,27 +105,68 @@ def display_assets():
         )
 
 
-def display_alerts():
-    alerts = get_alerts()
+def display_alerts(open_only=False, source=None):
+    alerts = get_alerts(
+        open_only=open_only,
+        source=source
+    )
 
     if not alerts:
-        print("No alerts recorded.")
+        print("No matching alerts.")
         return
 
-    print(f"\nTotal recorded alerts: {len(alerts)}")
+    print(f"\nTotal matching alerts: {len(alerts)}")
 
     for alert in alerts:
+        print("\n" + "-" * 65)
+
         print(
-            f"\n[{alert['severity'].upper()}] "
+            f"#{alert['id']} "
+            f"[{alert['severity'].upper()}] "
             f"{alert['rule']}"
         )
 
+        print("Source:", alert["source"])
         print("Subject:", alert["subject"])
         print("Message:", alert["message"])
         print("Status:", alert["status"])
         print("Occurrences:", alert["occurrences"])
         print("First seen:", alert["first_seen"])
         print("Last seen:", alert["last_seen"])
+
+        if alert["scan_id"] is not None:
+            print("Scan ID:", alert["scan_id"])
+
+        if alert["capture_id"] is not None:
+            print("Capture ID:", alert["capture_id"])
+
+        if alert["current_value"] is not None:
+            unit = alert["unit"]
+
+            print(
+                f"Observed: "
+                f"{alert['current_value']:.2f} {unit}"
+            )
+
+            print(
+                f"Baseline: "
+                f"{alert['baseline_value']:.2f} {unit}"
+            )
+
+            print(
+                f"Threshold: "
+                f"{alert['threshold']:.2f} {unit}"
+            )
+
+            print(
+                "Baseline samples:",
+                alert["baseline_samples"]
+            )
+
+        print(
+            "Acknowledged:",
+            alert["acknowledged_at"] or "No"
+        )
 
         if alert["resolved_at"]:
             print("Resolved at:", alert["resolved_at"])
@@ -178,6 +231,42 @@ def display_stored_flows(capture_id):
         )
 
 
+def display_detections(detections):
+    print("\nTRAFFIC ANOMALY DETECTION")
+    print("-" * 65)
+
+    if not detections:
+        print(
+            "No anomalies reported. "
+            "Baseline may still be warming up."
+        )
+        return
+
+    for detection in detections:
+        unit = detection["unit"]
+
+        print(
+            f"\nAlert #{detection['alert_id']} "
+            f"[{detection['severity'].upper()}] "
+            f"{detection['rule']}"
+        )
+
+        print(
+            f"Current: "
+            f"{detection['current_value']:.2f} {unit}"
+        )
+
+        print(
+            f"Baseline: "
+            f"{detection['baseline_value']:.2f} {unit}"
+        )
+
+        print(
+            f"Threshold: "
+            f"{detection['threshold']:.2f} {unit}"
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Network monitoring and discovery tool"
@@ -229,6 +318,20 @@ def main():
         help="Display flows from a stored capture"
     )
 
+    modes.add_argument(
+        "--acknowledge",
+        type=int,
+        metavar="ALERT_ID",
+        help="Acknowledge an existing alert"
+    )
+
+    modes.add_argument(
+        "--evaluate-capture",
+        type=int,
+        metavar="CAPTURE_ID",
+        help="Evaluate the latest stored capture"
+    )
+
     parser.add_argument(
         "--interval",
         type=int,
@@ -256,9 +359,19 @@ def main():
         help="Enable reverse DNS hostname resolution"
     )
 
-    args = parser.parse_args()
+    parser.add_argument(
+        "--open-only",
+        action="store_true",
+        help="Display only open alerts"
+    )
 
-    # Validate arguments
+    parser.add_argument(
+        "--source",
+        choices=["active", "passive"],
+        help="Filter alerts by telemetry source"
+    )
+
+    args = parser.parse_args()
 
     if args.interval < 10:
         parser.error(
@@ -276,10 +389,13 @@ def main():
             "1 and 3600 seconds."
         )
 
-    if args.flows is not None and args.flows < 1:
-        parser.error(
-            "Capture ID must be a positive integer."
-        )
+    for value in (
+        args.flows,
+        args.acknowledge,
+        args.evaluate_capture
+    ):
+        if value is not None and value < 1:
+            parser.error("IDs must be positive integers.")
 
     if args.resolve_names and (
         args.monitor
@@ -289,27 +405,30 @@ def main():
         or args.capture
         or args.traffic_history
         or args.flows is not None
+        or args.acknowledge is not None
+        or args.evaluate_capture is not None
     ):
         parser.error(
             "--resolve-names is currently supported "
             "only for single scans."
         )
 
-    # Configure logging
+    if (args.open_only or args.source) and not args.alerts:
+        parser.error(
+            "Alert filters require --alerts."
+        )
 
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s"
     )
 
-    # Initialize database tables
+    # Initialize referenced tables before alert migration.
 
     initialize_database()
-    initialize_alerts()
-    initialize_assets()
     initialize_traffic_database()
-
-    # Asset labeling
+    initialize_assets()
+    initialize_alerts()
 
     if args.label:
         asset_id, label = args.label
@@ -331,31 +450,44 @@ def main():
 
         return
 
-    # Asset inventory
-
     if args.assets:
         display_assets()
         return
 
-    # Alert history
-
     if args.alerts:
-        display_alerts()
+        display_alerts(
+            open_only=args.open_only,
+            source=args.source
+        )
         return
 
-    # Traffic capture history
+    if args.acknowledge is not None:
+        if acknowledge_alert(args.acknowledge):
+            print("Alert acknowledged.")
+        else:
+            print(
+                "Alert not found or already acknowledged."
+            )
+        return
 
     if args.traffic_history:
         display_traffic_history()
         return
 
-    # Historical flow inspection
-
     if args.flows is not None:
         display_stored_flows(args.flows)
         return
 
-    # Passive packet capture
+    if args.evaluate_capture is not None:
+        try:
+            detections = evaluate_traffic(
+                args.evaluate_capture
+            )
+        except ValueError as error:
+            parser.error(str(error))
+
+        display_detections(detections)
+        return
 
     if args.capture:
         adapter = get_active_adapter()
@@ -377,18 +509,18 @@ def main():
 
         print(f"\nTraffic capture {capture_id} saved.")
 
-        display_traffic(stats)
-        return
+        detections = evaluate_traffic(capture_id)
 
-    # Continuous active monitoring
+        display_traffic(stats)
+        display_detections(detections)
+
+        return
 
     if args.monitor:
         run_monitor(
             interval=args.interval,
             max_workers=args.workers
         )
-
-    # Single active scan
 
     else:
         devices = run_scan(
