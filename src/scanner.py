@@ -1,14 +1,62 @@
 import subprocess
+import re
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from models import PingResult
+
 
 def ping_host(ip):
     result = subprocess.run(
-        ["ping", "-n", "1", "-w", "1000", ip], capture_output=True, text=True)
-    return "TTL=" in result.stdout
+        ["ping", "-n", "1", "-w", "1000", ip],
+        capture_output=True,
+        text=True
+    )
 
-def scan_network(hosts):
-    active_hosts = []
-    for ip in hosts:
-        if ping_host(ip):
-            active_hosts.append(ip)
-            print("Host discovered:", ip)
-    return active_hosts
+    responsive = "TTL=" in result.stdout.upper()
+    latency = None
+
+    if responsive:
+        match = re.search(
+            r"time([=<])(\d+)\s*ms",
+            result.stdout,
+            re.IGNORECASE
+        )
+
+        if match:
+            latency = float(match.group(2))
+
+            if match.group(1) == "<":
+                latency /= 2
+
+    return PingResult(
+        ip=ip,
+        responsive=responsive,
+        latency_ms=latency
+    )
+
+
+def scan_network(hosts, max_workers=32):
+    results = []
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {
+            executor.submit(ping_host, ip): ip
+            for ip in hosts
+        }
+
+        for future in as_completed(futures):
+            result = future.result()
+            results.append(result)
+
+            if result.responsive:
+                print(
+                    f"Host discovered: {result.ip}"
+                    f" | RTT: {result.latency_ms} ms"
+                )
+
+    return sorted(
+        results,
+        key=lambda result: tuple(
+            map(int, result.ip.split("."))
+        )
+    )

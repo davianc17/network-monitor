@@ -8,3 +8,7 @@ logs/
 *.db
 *.pcap
 *.pcapng
+data/
+*.db
+*.db-wal
+*.db-shm
