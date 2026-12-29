@@ -13,8 +13,14 @@ DB_PATH = (
 def get_connection():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(
+        DB_PATH,
+        timeout=30.0
+    )
+
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 30000")
+    connection.execute("PRAGMA synchronous = NORMAL")
 
     return connection
 
@@ -132,6 +138,22 @@ def save_scan(local_ip, duration, results, devices):
             ])
 
         return scan_id
+
+    finally:
+        connection.close()
+
+def configure_database():
+    connection = get_connection()
+
+    try:
+        mode = connection.execute(
+            "PRAGMA journal_mode = WAL"
+        ).fetchone()[0]
+
+        if mode.lower() != "wal":
+            raise RuntimeError(
+                "Unable to enable SQLite WAL mode."
+            )
 
     finally:
         connection.close()

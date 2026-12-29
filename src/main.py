@@ -3,6 +3,7 @@ import logging
 
 from database import initialize_database
 from monitor import run_scan, run_monitor
+from service import run_service
 
 from alerts import (
     initialize_alerts,
@@ -275,6 +276,11 @@ def main():
     modes = parser.add_mutually_exclusive_group()
 
     modes.add_argument(
+        "--service",
+        action="store_true",
+        help="Run active and passive monitoring concurrently"
+    )
+    modes.add_argument(
         "--monitor",
         action="store_true",
         help="Enable continuous monitoring"
@@ -409,8 +415,8 @@ def main():
         or args.evaluate_capture is not None
     ):
         parser.error(
-            "--resolve-names is currently supported "
-            "only for single scans."
+            "--resolve-names is supported for "
+            "single scans and unified monitoring."
         )
 
     if (args.open_only or args.source) and not args.alerts:
@@ -420,7 +426,12 @@ def main():
 
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s"
+        format=(
+            "%(asctime)s | "
+            "%(levelname)s | "
+            "%(threadName)s | "
+            "%(message)s"
+        )
     )
 
     # Initialize referenced tables before alert migration.
@@ -513,6 +524,16 @@ def main():
 
         display_traffic(stats)
         display_detections(detections)
+
+        return
+
+    if args.service:
+        run_service(
+            scan_interval=args.interval,
+            capture_duration=args.duration,
+            max_workers=args.workers,
+            resolve_names=args.resolve_names
+        )
 
         return
 
