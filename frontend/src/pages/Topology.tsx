@@ -6,28 +6,17 @@ import {
   Background,
   Controls,
   MiniMap,
-  Handle,
-  Position,
   Panel,
   useNodesState,
 } from '@xyflow/react'
 
-import type {
-  Node,
-  Edge,
-  NodeProps,
-} from '@xyflow/react'
+import type { Edge } from '@xyflow/react'
 
 import '@xyflow/react/dist/style.css'
 
 import {
   Network,
   Monitor,
-  Smartphone,
-  Router,
-  Cpu,
-  Tv,
-  Laptop,
   Search,
   Activity,
   Radio,
@@ -38,269 +27,23 @@ import {
 } from 'lucide-react'
 
 import { api } from '../lib/api'
-import type { Asset, ScanDevice } from '../lib/types'
+import type { ScanDevice } from '../lib/types'
 import { formatDate } from '../lib/format'
 import MetricCard from '../components/MetricCard'
 import StatusBadge from '../components/StatusBadge'
-
-type DeviceStatus =
-  | 'Responsive'
-  | 'ARP observed'
-  | 'Observed'
-  | 'Not observed'
-  | 'Unknown'
-
-type DeviceNodeData = {
-  label: string
-  ip: string
-  status: DeviceStatus
-  isLocal: boolean
-  deviceType: string
-  assetId: number
-  handlePosition: Position
-}
-
-type DeviceNode = Node<DeviceNodeData, 'device'>
-
-type NetworkNode = Node<
-  {
-    label: string
-    description: string
-  },
-  'network'
->
-
-type TopologyNode = DeviceNode | NetworkNode
-
-const statusColors: Record<DeviceStatus, string> = {
-  Responsive: '#0d9488',
-  'ARP observed': '#d97706',
-  Observed: '#64748b',
-  'Not observed': '#94a3b8',
-  Unknown: '#94a3b8',
-}
-
-function getDeviceName(asset: Asset) {
-  return (
-    asset.custom_label ||
-    asset.hostname ||
-    asset.current_ip
-  )
-}
-
-function getDeviceType(asset: Asset) {
-  const name = [
-    asset.hostname,
-    asset.custom_label,
-    asset.manufacturer,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-
-  if (asset.is_local) return 'desktop'
-
-  if (/router|gateway|gt-ax|rt-ax/.test(name)) {
-    return 'router'
-  }
-
-  if (/iphone|android|phone|pixel/.test(name)) {
-    return 'phone'
-  }
-
-  if (/roku|television|smart.?tv/.test(name)) {
-    return 'tv'
-  }
-
-  if (/macbook|laptop|notebook/.test(name)) {
-    return 'laptop'
-  }
-
-  if (/desktop|gamingpc|gaming.?pc/.test(name)) {
-    return 'desktop'
-  }
-
-  if (/ring|purifier|iot|sensor/.test(name)) {
-    return 'iot'
-  }
-
-  return 'unknown'
-}
-
-function getDeviceIcon(type: string) {
-  switch (type) {
-    case 'router':
-      return Router
-    case 'phone':
-      return Smartphone
-    case 'tv':
-      return Tv
-    case 'laptop':
-      return Laptop
-    case 'desktop':
-      return Monitor
-    default:
-      return Cpu
-  }
-}
-
-function getHandlePosition(
-  x: number,
-  y: number,
-): Position {
-  if (Math.abs(x) > Math.abs(y)) {
-    return x > 0
-      ? Position.Left
-      : Position.Right
-  }
-
-  return y > 0
-    ? Position.Top
-    : Position.Bottom
-}
-
-function getSourceHandle(position: Position) {
-  switch (position) {
-    case Position.Top:
-      return 'bottom'
-    case Position.Bottom:
-      return 'top'
-    case Position.Left:
-      return 'right'
-    case Position.Right:
-      return 'left'
-  }
-}
-
-function DeviceNodeComponent({
-  data,
-  selected,
-}: NodeProps<DeviceNode>) {
-  const Icon = getDeviceIcon(data.deviceType)
-
-  const color = data.isLocal
-    ? '#0284c7'
-    : statusColors[data.status]
-
-  return (
-    <div
-      className="relative w-45 rounded-xl border-2 bg-white px-4 py-4 text-center transition-shadow"
-      style={{
-        borderColor: selected
-          ? color
-          : '#dce4e7',
-        boxShadow: selected
-          ? `0 0 0 4px ${color}25`
-          : '0 3px 10px rgba(15,23,42,0.06)',
-      }}
-    >
-      <Handle
-        type="target"
-        position={data.handlePosition}
-        style={{
-          opacity: 0,
-          pointerEvents: 'none',
-        }}
-        isConnectable={false}
-      />
-
-      <div
-        className="absolute right-3 top-3 h-3 w-3 rounded-full border-2 border-white"
-        style={{
-          background: statusColors[data.status],
-          boxShadow: `0 0 0 2px ${statusColors[data.status]}25`,
-        }}
-      />
-
-      <div
-        className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl"
-        style={{
-          background: `${color}12`,
-          color,
-        }}
-      >
-        <Icon size={25} />
-      </div>
-
-      <p
-        className="truncate text-sm font-semibold text-slate-700"
-        title={data.label}
-      >
-        {data.label}
-      </p>
-
-      <p className="mt-1 font-mono text-xs text-slate-500">
-        {data.ip}
-      </p>
-
-      <p
-        className="mt-2 text-[11px] font-semibold"
-        style={{ color }}
-      >
-        {data.status}
-      </p>
-
-      {data.isLocal && (
-        <p className="mt-1 text-[10px] font-medium text-sky-600">
-          Monitoring host
-        </p>
-      )}
-    </div>
-  )
-}
-
-function NetworkNodeComponent({
-  data,
-}: NodeProps<NetworkNode>) {
-  const handles = [
-    {
-      id: 'top',
-      position: Position.Top,
-    },
-    {
-      id: 'bottom',
-      position: Position.Bottom,
-    },
-    {
-      id: 'left',
-      position: Position.Left,
-    },
-    {
-      id: 'right',
-      position: Position.Right,
-    },
-  ]
-
-  return (
-    <div className="w-52.5 rounded-2xl border-2 border-brand-700 bg-brand-800 px-5 py-6 text-center text-white shadow-lg">
-      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-white/10">
-        <Network size={32} />
-      </div>
-
-      <p className="text-base font-bold">
-        {data.label}
-      </p>
-
-      <p className="mt-2 text-xs text-teal-100">
-        {data.description}
-      </p>
-
-      {handles.map(handle => (
-        <Handle
-          key={handle.id}
-          id={handle.id}
-          type="source"
-          position={handle.position}
-          style={{
-            opacity: 0,
-            pointerEvents: 'none',
-          }}
-          isConnectable={false}
-        />
-      ))}
-    </div>
-  )
-}
+import {
+  getDeviceName,
+  getDeviceType,
+  getHandlePosition,
+  getSourceHandle,
+  statusColors,
+  type DeviceStatus,
+  type TopologyNode,
+} from '../components/topology/deviceClassification'
+import {
+  DeviceNodeComponent,
+  NetworkNodeComponent,
+} from '../components/topology/TopologyNodes'
 
 const nodeTypes = {
   device: DeviceNodeComponent,
@@ -551,21 +294,17 @@ export default function Topology() {
     })
   }, [graph, selectedAssetId, setNodes])
 
-  useEffect(() => {
-    setNodes(
-      graph.nodes.map(node => ({
-        ...node,
-        selected:
-          node.type === 'device' &&
-          node.data.assetId === selectedAssetId,
-      })),
-    )
-
+  function handleSearchChange(value: string) {
+    setSearch(value)
+    setNodes([])
     setLayoutVersion(version => version + 1)
+  }
 
-    // Reset the layout only when search or filtering changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, filter])
+  function handleFilterChange(value: string) {
+    setFilter(value)
+    setNodes([])
+    setLayoutVersion(version => version + 1)
+  }
 
   function resetLayout() {
     setNodes(
@@ -715,7 +454,7 @@ export default function Topology() {
                 aria-label="Search topology"
                 value={search}
                 onChange={event =>
-                  setSearch(event.target.value)
+                  handleSearchChange(event.target.value)
                 }
               />
             </div>
@@ -725,7 +464,7 @@ export default function Topology() {
               aria-label="Filter topology status"
               value={filter}
               onChange={event =>
-                setFilter(event.target.value)
+                handleFilterChange(event.target.value)
               }
             >
               <option value="all">

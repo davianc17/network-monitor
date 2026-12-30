@@ -40,6 +40,35 @@ type SortField =
   | 'protocol'
   | 'total_bytes'
 
+function SortHeader({
+  field,
+  label,
+  sortField,
+  ascending,
+  onSort,
+}: {
+  field: SortField
+  label: string
+  sortField: SortField
+  ascending: boolean
+  onSort: (field: SortField) => void
+}) {
+  return (
+    <button
+      className="flex items-center gap-2"
+      onClick={() => onSort(field)}
+    >
+      {label}
+
+      {sortField === field && (
+        ascending
+          ? <ArrowUp size={12} />
+          : <ArrowDown size={12} />
+      )}
+    </button>
+  )
+}
+
 export default function Traffic() {
   const [selectedId, setSelectedId] =
     useState<number | null>(null)
@@ -155,29 +184,6 @@ export default function Traffic() {
       setSortField(field)
       setAscending(field !== 'total_bytes')
     }
-  }
-
-  function SortHeader({
-    field,
-    label,
-  }: {
-    field: SortField
-    label: string
-  }) {
-    return (
-      <button
-        className="flex items-center gap-2"
-        onClick={() => changeSort(field)}
-      >
-        {label}
-
-        {sortField === field && (
-          ascending
-            ? <ArrowUp size={12} />
-            : <ArrowDown size={12} />
-        )}
-      </button>
-    )
   }
 
   function selectCapture(id: number | null) {
@@ -590,6 +596,9 @@ export default function Traffic() {
                     <SortHeader
                       field="source_ip"
                       label="Source address"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
@@ -599,6 +608,9 @@ export default function Traffic() {
                     <SortHeader
                       field="destination_ip"
                       label="Destination address"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
@@ -608,6 +620,9 @@ export default function Traffic() {
                     <SortHeader
                       field="protocol"
                       label="Protocol"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
@@ -615,6 +630,9 @@ export default function Traffic() {
                     <SortHeader
                       field="total_bytes"
                       label="Data transferred"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
                 </tr>
