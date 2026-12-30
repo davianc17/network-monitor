@@ -54,3 +54,62 @@ class CliTests(unittest.TestCase):
             start.assert_called_once_with(
                 scan_interval=90, max_workers=16, capture_duration=60, resolve_names=False
             )
+
+    def test_cli_dispatches_read_and_write_modes(self):
+        init_patches = (
+            patch("main.initialize_database"),
+            patch("main.initialize_traffic_database"),
+            patch("main.initialize_assets"),
+            patch("main.initialize_alerts"),
+            patch("main.logging.basicConfig"),
+        )
+        with (
+            init_patches[0], init_patches[1], init_patches[2], init_patches[3], init_patches[4],
+            patch("main.get_assets", return_value=[]),
+            patch("main.get_alerts", return_value=[]),
+            patch("main.get_traffic_history", return_value=[]),
+            patch("main.get_capture_flows", return_value=[]),
+            patch("main.label_asset", return_value=True) as label,
+            patch("main.acknowledge_alert", return_value=True) as ack,
+            patch("main.evaluate_traffic", return_value=[]) as eval_cap,
+            patch("main.run_scan", return_value=[]) as scan,
+            patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            for argv in (
+                ["main.py", "--assets"],
+                ["main.py", "--alerts", "--open-only", "--source", "active"],
+                ["main.py", "--traffic-history"],
+                ["main.py", "--flows", "1"],
+                ["main.py", "--label", "1", "Router"],
+                ["main.py", "--acknowledge", "2"],
+                ["main.py", "--evaluate-capture", "3"],
+                ["main.py"],
+            ):
+                with self.subTest(argv=argv), patch.object(sys, "argv", argv):
+                    main.main()
+            label.assert_called_once_with(1, "Router")
+            ack.assert_called_once_with(2)
+            eval_cap.assert_called_once_with(3)
+            scan.assert_called_once()
+
+    def test_cli_capture_mode_saves_and_evaluates(self):
+        fake_stats = object()
+        with (
+            patch("main.initialize_database"),
+            patch("main.initialize_traffic_database"),
+            patch("main.initialize_assets"),
+            patch("main.initialize_alerts"),
+            patch("main.logging.basicConfig"),
+            patch("main.get_active_adapter", return_value={"ip": "192.0.2.1"}),
+            patch("main.capture_traffic", return_value=fake_stats) as cap,
+            patch("main.save_traffic_capture", return_value=7) as save,
+            patch("main.evaluate_traffic", return_value=[]) as eval_cap,
+            patch("main.display_traffic"),
+            patch("main.display_detections"),
+            patch("sys.stdout", new_callable=io.StringIO),
+            patch.object(sys, "argv", ["main.py", "--capture", "--duration", "15"]),
+        ):
+            main.main()
+        cap.assert_called_once_with(local_ip="192.0.2.1", duration=15)
+        save.assert_called_once_with("192.0.2.1", fake_stats, scheduled_duration_seconds=15)
+        eval_cap.assert_called_once_with(7)
