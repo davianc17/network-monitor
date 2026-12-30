@@ -237,9 +237,10 @@ def evaluate_capture_metrics(
 
 def compare_traffic_attribution(capture_id):
     """Compare raw and adjusted measurements without changing alert state."""
-    connection = get_connection()
+    connection = get_connection(read_only=True)
     connection.row_factory = sqlite3.Row
     try:
+        connection.execute("BEGIN")
         adjusted = connection.execute(
             ADJUSTED_METRICS_SQL + " WHERE c.id = ?", (capture_id,)
         ).fetchone()
@@ -401,73 +402,80 @@ def evaluate_traffic(capture_id):
     current = evaluations[0]
     detections = []
 
-    for rule, result in current.items():
+    connection = get_connection()
+    try:
+        with connection:
+            for rule, result in current.items():
 
-        confirmed = has_consecutive_results(
-            evaluations,
-            rule,
-            settings.confirmation_captures,
-            anomalous=True
-        )
+                confirmed = has_consecutive_results(
+                    evaluations,
+                    rule,
+                    settings.confirmation_captures,
+                    anomalous=True
+                )
 
-        recovered = has_consecutive_results(
-            evaluations,
-            rule,
-            settings.recovery_captures,
-            anomalous=False
-        )
+                recovered = has_consecutive_results(
+                    evaluations,
+                    rule,
+                    settings.recovery_captures,
+                    anomalous=False
+                )
 
-        if recovered:
-            resolve_alert(
-                rule,
-                subject,
-                source="passive"
-            )
+                if recovered:
+                    resolve_alert(
+                        rule,
+                        subject,
+                        source="passive",
+                        connection=connection
+                    )
 
-            continue
+                    continue
 
-        if not result["anomalous"]:
-            continue
+                if not result["anomalous"]:
+                    continue
 
-        if not confirmed and rule not in open_rules:
-            logger.info(
-                "%s exceeded threshold; "
-                "awaiting confirmation.",
-                rule
-            )
+                if not confirmed and rule not in open_rules:
+                    logger.info(
+                        "%s exceeded threshold; "
+                        "awaiting confirmation.",
+                        rule
+                    )
 
-            continue
+                    continue
 
-        unit = result["unit"]
+                unit = result["unit"]
 
-        message = (
-            f"{rule}: observed "
-            f"{result['current_value']:.2f} {unit}, "
-            f"historical median "
-            f"{result['baseline_value']:.2f} {unit}, "
-            f"threshold "
-            f"{result['threshold']:.2f} {unit}, "
-            f"MAD {result['mad']:.2f} {unit}. "
-            f"Statistical traffic anomaly; "
-            f"not evidence of malicious activity."
-        )
+                message = (
+                    f"{rule}: observed "
+                    f"{result['current_value']:.2f} {unit}, "
+                    f"historical median "
+                    f"{result['baseline_value']:.2f} {unit}, "
+                    f"threshold "
+                    f"{result['threshold']:.2f} {unit}, "
+                    f"MAD {result['mad']:.2f} {unit}. "
+                    f"Statistical traffic anomaly; "
+                    f"not evidence of malicious activity."
+                )
 
-        alert_id = create_alert(
-            rule=rule,
-            severity=result["severity"],
-            subject=subject,
-            message=message,
-            capture_id=capture_id,
-            current_value=result["current_value"],
-            baseline_value=result["baseline_value"],
-            threshold=result["threshold"],
-            unit=unit,
-            baseline_samples=result["baseline_samples"]
-        )
+                alert_id = create_alert(
+                    rule=rule,
+                    severity=result["severity"],
+                    subject=subject,
+                    message=message,
+                    capture_id=capture_id,
+                    current_value=result["current_value"],
+                    baseline_value=result["baseline_value"],
+                    threshold=result["threshold"],
+                    unit=unit,
+                    baseline_samples=result["baseline_samples"],
+                    connection=connection
+                )
 
-        detections.append({
-            **result,
-            "alert_id": alert_id
-        })
+                detections.append({
+                    **result,
+                    "alert_id": alert_id
+                })
+    finally:
+        connection.close()
 
     return detections

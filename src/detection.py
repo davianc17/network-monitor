@@ -21,72 +21,75 @@ def detect_device_changes(scan_id, local_ip, devices):
         if previous_scan is None:
             return
 
-        for device in devices:
-            if not device.mac:
-                continue
+        with connection:
+            for device in devices:
+                if not device.mac:
+                    continue
 
-            mac = device.mac.lower()
+                mac = device.mac.lower()
 
-            if settings.detect_new_devices:
-                known_mac = connection.execute("""
-                    SELECT 1
-                    FROM device_observations d
-                    JOIN scans s ON s.id = d.scan_id
-                    WHERE LOWER(d.mac_address) = ?
-                    AND d.scan_id < ?
-                    AND s.local_ip = ?
-                    LIMIT 1
-                """, (
-                    mac,
-                    scan_id,
-                    local_ip
-                )).fetchone()
+                if settings.detect_new_devices:
+                    known_mac = connection.execute("""
+                        SELECT 1
+                        FROM device_observations d
+                        JOIN scans s ON s.id = d.scan_id
+                        WHERE LOWER(d.mac_address) = ?
+                        AND d.scan_id < ?
+                        AND s.local_ip = ?
+                        LIMIT 1
+                    """, (
+                        mac,
+                        scan_id,
+                        local_ip
+                    )).fetchone()
 
-                if known_mac is None:
-                    subject = f"{local_ip}:{mac}"
+                    if known_mac is None:
+                        subject = f"{local_ip}:{mac}"
 
-                    record_resolved_scan_event(
-                        "NEW_DEVICE",
-                        "info",
-                        subject,
-                        f"Previously unseen MAC {mac} "
-                        f"observed at {device.ip}. "
-                        f"This does not establish that "
-                        f"the device is unauthorized.",
-                        scan_id
-                    )
+                        record_resolved_scan_event(
+                            "NEW_DEVICE",
+                            "info",
+                            subject,
+                            f"Previously unseen MAC {mac} "
+                            f"observed at {device.ip}. "
+                            f"This does not establish that "
+                            f"the device is unauthorized.",
+                            scan_id,
+                            connection=connection
+                        )
 
-            if settings.detect_mac_changes:
-                previous = connection.execute("""
-                    SELECT d.mac_address
-                    FROM device_observations d
-                    JOIN scans s ON s.id = d.scan_id
-                    WHERE d.ip_address = ?
-                    AND d.scan_id < ?
-                    AND s.local_ip = ?
-                    AND d.mac_address IS NOT NULL
-                    ORDER BY d.scan_id DESC
-                    LIMIT 1
-                """, (
-                    device.ip,
-                    scan_id,
-                    local_ip
-                )).fetchone()
+                if settings.detect_mac_changes:
+                    previous = connection.execute("""
+                        SELECT d.mac_address
+                        FROM device_observations d
+                        JOIN scans s ON s.id = d.scan_id
+                        WHERE d.ip_address = ?
+                        AND d.scan_id < ?
+                        AND s.local_ip = ?
+                        AND d.mac_address IS NOT NULL
+                        ORDER BY d.scan_id DESC
+                        LIMIT 1
+                    """, (
+                        device.ip,
+                        scan_id,
+                        local_ip
+                    )).fetchone()
 
-                if previous and previous[0].lower() != mac:
-                    subject = f"{local_ip}:{device.ip}"
+                    if previous and previous[0].lower() != mac:
+                        subject = f"{local_ip}:{device.ip}"
 
-                    record_resolved_scan_event(
-                        "MAC_CHANGED",
-                        "medium",
-                        subject,
-                        f"{device.ip} changed MAC from "
-                        f"{previous[0]} to {mac}. "
-                        f"Possible causes include DHCP "
-                        f"reassignment, device replacement, "
-                        f"MAC randomization, or spoofing.",
-                        scan_id
-                    )
+                        record_resolved_scan_event(
+                            "MAC_CHANGED",
+                            "medium",
+                            subject,
+                            f"{device.ip} changed MAC from "
+                            f"{previous[0]} to {mac}. "
+                            f"Possible causes include DHCP "
+                            f"reassignment, device replacement, "
+                            f"MAC randomization, or spoofing.",
+                            scan_id,
+                            connection=connection
+                        )
 
     finally:
         connection.close()
@@ -166,7 +169,9 @@ def evaluate_latency(
     result,
     recent,
     subject,
-    scan_id
+    scan_id,
+    *,
+    connection=None
 ):
     settings = CONFIG.active_detection
 
@@ -188,7 +193,8 @@ def evaluate_latency(
     if not result.responsive:
         resolve_alert(
             "HIGH_LATENCY",
-            subject
+            subject,
+            connection=connection
         )
         return
 
@@ -223,7 +229,8 @@ def evaluate_latency(
             scan_id,
             current_value=average,
             threshold=threshold,
-            unit="ms"
+            unit="ms",
+            connection=connection
         )
 
         return
@@ -241,7 +248,8 @@ def evaluate_latency(
     if recovered:
         resolve_alert(
             "HIGH_LATENCY",
-            subject
+            subject,
+            connection=connection
         )
 
 
@@ -284,7 +292,8 @@ def evaluate_reachability(
     if recovered:
         resolve_alert(
             rule,
-            subject
+            subject,
+            connection=connection
         )
         return
 
@@ -327,7 +336,8 @@ def evaluate_reachability(
         scan_id,
         current_value=float(confirmation_count),
         threshold=float(confirmation_count),
-        unit="observations"
+        unit="observations",
+        connection=connection
     )
 
 
@@ -349,37 +359,39 @@ def detect_network_conditions(
     connection = get_connection()
 
     try:
-        for result in results:
-            # Preserve existing network-scoped alert identities.
-            subject = f"{local_ip}:{result.ip}"
+        with connection:
+            for result in results:
+                # Preserve existing network-scoped alert identities.
+                subject = f"{local_ip}:{result.ip}"
 
-            recent = get_recent_observations(
-                connection,
-                result.ip,
-                scan_id,
-                local_ip,
-                history_limit
-            )
+                recent = get_recent_observations(
+                    connection,
+                    result.ip,
+                    scan_id,
+                    local_ip,
+                    history_limit
+                )
 
-            if not recent:
-                continue
+                if not recent:
+                    continue
 
-            evaluate_latency(
-                result,
-                recent,
-                subject,
-                scan_id
-            )
+                evaluate_latency(
+                    result,
+                    recent,
+                    subject,
+                    scan_id,
+                    connection=connection
+                )
 
-            evaluate_reachability(
-                connection,
-                result,
-                recent,
-                subject,
-                scan_id,
-                local_ip,
-                gateway
-            )
+                evaluate_reachability(
+                    connection,
+                    result,
+                    recent,
+                    subject,
+                    scan_id,
+                    local_ip,
+                    gateway
+                )
 
     finally:
         connection.close()
