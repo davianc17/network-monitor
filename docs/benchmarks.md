@@ -265,6 +265,37 @@ a behavior check, not a shutdown latency comparison.
 child does not verify Npcap or system DNS cancellation. Hosted CI results
 for the uncommitted candidate are unavailable.
 
+## 2026-12-30 — Detection query connection reuse and snapshot benchmark
+
+**Status:** Repeatable offline benchmark. Working tree on local branch
+`refactor/engineering-quality` over `101136f`.
+
+**Environment and workload:** Windows 11, Python 3.12.10, SQLite 3.49.1.
+Synthetic WAL-backed SQLite database with 64 hosts, 20 scans, and 40 captures
+(including one MAC change on the final scan and matched attribution rows).
+
+**Method:** One warm-up and seven measured runs calling `evaluate_scan()`,
+`evaluate_traffic()`, and `compare_traffic_attribution()` on the same
+fixture before and after connection reuse (`F-03`) and read-only snapshot
+isolation (`F-04`).
+
+```powershell
+$env:PYTHONPATH = "src"
+.venv\ci-backend\Scripts\python.exe -B benchmarks/detection_queries.py --hosts 64 --scans 20 --captures 40 --repeats 7
+```
+
+| Operation | Before median (range) | After median (range) | Change |
+| --- | ---: | ---: | ---: |
+| `evaluate_scan()` | 115.252 ms (109.647–137.409) | 5.224 ms (5.118–5.564) | −110.028 ms (−95.5%) |
+| `evaluate_traffic()` | 8.811 ms (8.461–9.404) | 3.625 ms (3.460–3.654) | −5.186 ms (−58.9%) |
+| `compare_traffic_attribution()` | 1.993 ms (1.901–2.764) | 1.505 ms (1.459–1.641) | −0.488 ms (−24.5%) |
+
+SQLite `PRAGMA integrity_check` returned `ok`.
+
+**Limits:** Single synthetic dataset on local SSD with no concurrent writer
+contention. Gains reflect eliminated connect/close and per-statement commit
+overhead rather than live network or multi-process throughput.
+
 ## Potential resume-ready accomplishments
 
 - Built IPv4 echo attribution that preserves raw capture accounting and
