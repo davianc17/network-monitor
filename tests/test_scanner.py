@@ -22,7 +22,7 @@ class ScannerTests(unittest.TestCase):
                 run.return_value.stdout = output
                 self.assertEqual(ping_host(host), expected)
                 run.assert_called_with(
-                    ["ping", "-n", "1", "-w", "1000", host], capture_output=True, text=True
+                    ["ping", "-n", "1", "-w", "1000", host], capture_output=True, text=True, timeout=6
                 )
 
     def test_runs_probes_concurrently_and_returns_numeric_ip_order(self):

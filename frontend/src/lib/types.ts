@@ -100,3 +100,16 @@ export interface Health {
   database: string
   version: string
 }
+
+export interface MonitorStatus {
+  liveness: 'alive'
+  readiness: 'ready' | 'unavailable'
+  version: string
+  active: CollectionStatus
+  passive: CollectionStatus
+}
+
+interface CollectionStatus {
+  state: 'fresh' | 'stale' | 'starting' | 'unavailable'
+  last_seen: string | null
+}

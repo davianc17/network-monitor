@@ -2,7 +2,7 @@ import time
 import logging
 
 from config import CONFIG
-from network_config import get_active_adapter
+from network_config import CollectionUnavailable, get_active_adapter
 from network import generate_host_addresses
 from scanner import scan_network
 from discovery import discover_devices
@@ -20,18 +20,20 @@ def run_scan(
     resolve_names=CONFIG.discovery.resolve_names,
     *,
     probe_factory=None,
+    stop_event=None,
+    scheduled_interval_seconds=None,
 ):
     adapter = get_active_adapter()
 
     if adapter is None:
-        raise RuntimeError("No active network adapter found.")
+        raise CollectionUnavailable("No active network adapter found.")
 
     ip = adapter["ip"]
     mask = adapter["subnet mask"]
     hosts = generate_host_addresses(ip, mask)
 
     if not hosts:
-        raise RuntimeError("No usable host addresses found.")
+        raise CollectionUnavailable("No usable host addresses found.")
 
     logger.info(
         "Scanning %s using %d workers",
@@ -45,8 +47,11 @@ def run_scan(
     results = scan_network(
         hosts,
         max_workers=max_workers,
-        probe=probe
+        probe=probe,
+        stop_event=stop_event,
     )
+    if stop_event is not None and stop_event.is_set():
+        return []
 
     duration = time.perf_counter() - start
 
@@ -54,12 +59,15 @@ def run_scan(
     devices = enrich_devices(devices, ip)
     if resolve_names:
         devices = enrich_hostnames(devices)
+    if stop_event is not None and stop_event.is_set():
+        return []
 
     scan_id = save_scan(
         ip,
         duration,
         results,
-        devices
+        devices,
+        scheduled_interval_seconds=scheduled_interval_seconds,
     )
     update_assets(
         devices,
@@ -102,7 +110,7 @@ def run_monitor(interval=CONFIG.discovery.scan_interval, max_workers=CONFIG.disc
             start = time.monotonic()
 
             try:
-                run_scan(max_workers=max_workers, resolve_names=False)
+                run_scan(max_workers=max_workers, resolve_names=False, scheduled_interval_seconds=interval)
 
             except Exception:
                 logger.exception("Scan failed")

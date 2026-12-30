@@ -10,7 +10,8 @@ def get_arp_table(local_ip):
         ["arp", "-a"],
         capture_output=True,
         text=True,
-        check=True
+        check=True,
+        timeout=10
     )
 
     arp_table = {}

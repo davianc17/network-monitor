@@ -1,8 +1,8 @@
 import sqlite3
-import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
-from alerts import get_alerts
+from alerts import acknowledge_alert, get_alerts
 from capture import TrafficStats
 from database import get_connection, save_scan
 from detection import evaluate_scan
@@ -81,14 +81,35 @@ class ActiveDetectionTests(DatabaseTestCase):
         self.assertEqual({alert["rule"] for alert in alerts}, {"NEW_DEVICE", "MAC_CHANGED"})
         self.assertTrue(all(alert["scan_id"] == changed and alert["status"] == "resolved" for alert in alerts))
 
-    @unittest.expectedFailure
     def test_replaying_device_change_does_not_duplicate_resolved_alerts(self):
         self.observe(devices=[Device(HOST_IP, HOST_MAC)])
         devices = [Device(HOST_IP, "02:00:00:00:00:11")]
         scan = self.observe(devices=devices)
+        self.assertTrue(acknowledge_alert(get_alerts()[0]["id"]))
         initial = get_alerts()
         evaluate_scan(scan, LOCAL_IP, [], devices, None)
         self.assertEqual(get_alerts(), initial)
+
+    def test_concurrent_replay_records_one_event_per_rule_and_scan(self):
+        self.observe(devices=[Device(HOST_IP, HOST_MAC)])
+        devices = [Device(HOST_IP, "02:00:00:00:00:11")]
+        scan = save_scan(LOCAL_IP, 1, [], devices)
+
+        def evaluate(_):
+            evaluate_scan(scan, LOCAL_IP, [], devices, None)
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            list(executor.map(evaluate, range(8)))
+
+        alerts = get_alerts()
+        self.assertEqual(len(alerts), 2)
+        self.assertTrue(all(alert["scan_id"] == scan for alert in alerts))
+
+        later = self.observe(devices=[Device(HOST_IP, HOST_MAC)])
+        self.assertEqual(
+            {alert["scan_id"] for alert in get_alerts() if alert["rule"] == "MAC_CHANGED"},
+            {scan, later},
+        )
 
 
 class PassiveDetectionTests(DatabaseTestCase):

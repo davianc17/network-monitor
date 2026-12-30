@@ -1,15 +1,63 @@
 import unittest
+import sqlite3
+from dataclasses import replace
 from threading import Event
 from unittest.mock import Mock, patch
 
 from capture import CaptureAttribution, TrafficStats, capture_traffic
 from probe_attribution import ProbeRegistry, TOKEN_SIZE
-from service import MonitoringService
+from config import CONFIG
+from service import MonitoringService, ServiceFailure
 
 from packet_support import ADAPTER, SOURCE, TARGET, echo
 
 
 class ServiceCaptureTests(unittest.TestCase):
+    def test_fatal_worker_stops_sibling_and_propagates(self):
+        monitor = MonitoringService()
+        sibling_stopped = Event()
+
+        def sibling():
+            monitor.stop_event.wait(timeout=2)
+            if monitor.stop_event.is_set():
+                sibling_stopped.set()
+
+        with (
+            patch("service.configure_database"),
+            patch("service.WindowsEchoSender"),
+            patch.object(monitor, "active_worker", side_effect=ValueError("synthetic bug")),
+            patch.object(monitor, "passive_worker", side_effect=sibling),
+            self.assertLogs("service", "ERROR"),
+            self.assertRaisesRegex(ServiceFailure, "ActiveMonitor"),
+        ):
+            monitor.run()
+        self.assertTrue(sibling_stopped.is_set())
+        self.assertFalse(any(thread.is_alive() for thread in monitor.threads))
+
+    def test_sqlite_lock_backs_off_and_missing_schema_is_fatal(self):
+        monitor = MonitoringService()
+        busy = sqlite3.OperationalError("locked")
+        busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        with (
+            patch("service.run_scan", side_effect=[busy, sqlite3.OperationalError("missing table")]),
+            patch.object(monitor.stop_event, "wait") as wait,
+            self.assertLogs("service", "ERROR"),
+            self.assertRaisesRegex(sqlite3.OperationalError, "missing table"),
+        ):
+            monitor.active_worker()
+        wait.assert_called_once_with(CONFIG.service.retry_delay_seconds)
+
+    def test_stop_reports_worker_that_exceeds_budget(self):
+        monitor = MonitoringService()
+        worker = Mock(name="worker")
+        worker.name = "blocked"
+        monitor.threads = [worker]
+        settings = replace(CONFIG, service=replace(CONFIG.service, shutdown_timeout_seconds=1))
+        with patch("service.CONFIG", settings), self.assertRaisesRegex(ServiceFailure, "blocked"):
+            monitor.stop()
+        self.assertTrue(monitor.stop_event.is_set())
+        self.assertLessEqual(worker.join.call_args.args[0], 1)
+
     def test_service_starts_and_joins_both_workers_after_tagged_backend_fails(self):
         monitor = MonitoringService()
         active_started = Event()
@@ -53,6 +101,19 @@ class ServiceCaptureTests(unittest.TestCase):
         self.assertEqual(len(stats.flows), 1)
         self.assertEqual(list(stats.attribution.flows.values()), [len(tagged)])
 
+    def test_capture_shutdown_does_not_return_partial_observation(self):
+        stop = Event()
+        frame = echo(b"ordinary")
+        interface = Mock(mac=frame.src, network_name=ADAPTER, description="Synthetic adapter")
+
+        def sniff(*, prn, stop_filter, **_):
+            prn(frame)
+            stop.set()
+            self.assertTrue(stop_filter(frame))
+
+        with patch("capture.get_capture_interface", return_value=interface), patch("capture.sniff", sniff):
+            self.assertIsNone(capture_traffic(SOURCE, stop_event=stop))
+
     def test_failure_during_capture_saves_and_evaluates_raw_data(self):
         monitor = MonitoringService()
         stats = TrafficStats(packets=2, attribution=CaptureAttribution(ADAPTER))
@@ -73,7 +134,7 @@ class ServiceCaptureTests(unittest.TestCase):
             monitor.passive_worker()
         self.assertIsNone(stats.attribution)
         self.assertEqual(stats.packets, 2)
-        save.assert_called_once_with(SOURCE, stats)
+        save.assert_called_once_with(SOURCE, stats, scheduled_duration_seconds=monitor.capture_duration)
         evaluate.assert_called_once_with(1)
         compare.assert_not_called()
 

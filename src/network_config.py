@@ -1,6 +1,14 @@
 import subprocess
+
+
+class CollectionUnavailable(RuntimeError):
+    """An expected network precondition is temporarily unavailable."""
+
+
 def get_network_config():
-    result = subprocess.run(["ipconfig"], capture_output= True, text = True)
+    result = subprocess.run(
+        ["ipconfig"], capture_output=True, text=True, check=True, timeout=10
+    )
     lines = result.stdout.splitlines()
     adapters = []
     current_adapter = {}

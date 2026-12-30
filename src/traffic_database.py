@@ -2,7 +2,7 @@ import sqlite3
 
 from datetime import datetime, timezone
 from config import CONFIG
-from database import get_connection
+from database import add_cadence_column, get_connection
 
 
 ATTRIBUTION_METHOD = "windows-icmp-echo-v1"
@@ -80,12 +80,13 @@ def initialize_traffic_database():
                     ON DELETE CASCADE
                 );
             """)
+            add_cadence_column(connection, "traffic_captures", "scheduled_duration_seconds")
 
     finally:
         connection.close()
 
 
-def save_traffic_capture(local_ip, stats):
+def save_traffic_capture(local_ip, stats, *, scheduled_duration_seconds=None):
     connection = get_connection()
 
     try:
@@ -99,9 +100,10 @@ def save_traffic_capture(local_ip, stats):
                     total_bytes,
                     inbound_bytes,
                     outbound_bytes,
-                    other_bytes
+                    other_bytes,
+                    scheduled_duration_seconds
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 datetime.now(timezone.utc).isoformat(),
                 local_ip,
@@ -110,7 +112,8 @@ def save_traffic_capture(local_ip, stats):
                 stats.total_bytes,
                 stats.inbound_bytes,
                 stats.outbound_bytes,
-                stats.other_bytes
+                stats.other_bytes,
+                scheduled_duration_seconds
             ))
 
             capture_id = cursor.lastrowid

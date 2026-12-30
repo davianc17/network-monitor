@@ -1,12 +1,15 @@
 import logging
+import sqlite3
+from time import monotonic
 
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from config import CONFIG
+from readiness import telemetry_status
 
 from database import (
     initialize_database,
@@ -48,13 +51,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    initialize_database()
-    configure_database()
-    initialize_traffic_database()
-    initialize_assets()
-    initialize_alerts()
-
-    logger.info("Network Monitor API initialized.")
+    app.state.started_at = monotonic()
+    try:
+        initialize_database()
+        configure_database()
+        initialize_traffic_database()
+        initialize_assets()
+        initialize_alerts()
+    except (sqlite3.Error, OSError, RuntimeError):
+        logger.exception("Database initialization failed. The API will report storage readiness separately.")
+    else:
+        logger.info("Network Monitor API initialized.")
 
     yield
 
@@ -121,6 +128,28 @@ def health():
 @app.get("/api/overview")
 def overview():
     return get_overview()
+
+
+@app.get("/api/live")
+def live():
+    return {"status": "alive"}
+
+
+@app.get("/api/status")
+def status(request: Request):
+    started_at = getattr(request.app.state, "started_at", monotonic())
+    return {
+        "liveness": "alive",
+        "version": request.app.version,
+        **telemetry_status(uptime=monotonic() - started_at),
+    }
+
+
+@app.get("/api/ready")
+def ready(request: Request):
+    if status(request)["readiness"] != "ready":
+        raise HTTPException(status_code=503, detail="Database schema unavailable.")
+    return {"status": "ready"}
 
 
 @app.get("/api/assets")

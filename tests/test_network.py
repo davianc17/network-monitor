@@ -67,7 +67,7 @@ Wireless LAN adapter Test Wi-Fi:
             "subnet mask": "255.255.255.0",
             "default gateway": "192.0.2.1",
         })
-        run.assert_called_with(["ipconfig"], capture_output=True, text=True)
+        run.assert_called_with(["ipconfig"], capture_output=True, text=True, check=True, timeout=10)
 
     @patch("network_config.subprocess.run")
     def test_returns_none_without_eligible_adapter(self, run):

@@ -10,7 +10,8 @@ def ping_host(ip):
     result = subprocess.run(
         ["ping", "-n", "1", "-w", str(CONFIG.discovery.ping_timeout_ms), ip],
         capture_output=True,
-        text=True
+        text=True,
+        timeout=CONFIG.discovery.ping_timeout_ms / 1000 + 5,
     )
 
     responsive = "TTL=" in result.stdout.upper()
@@ -36,19 +37,26 @@ def ping_host(ip):
     )
 
 
-def scan_network(hosts, max_workers=CONFIG.discovery.max_workers, *, probe=None):
+def scan_network(hosts, max_workers=CONFIG.discovery.max_workers, *, probe=None, stop_event=None):
     if probe is None:
         probe = ping_host
+
+    def run_probe(ip):
+        if stop_event is None or not stop_event.is_set():
+            return probe(ip)
+        return None
     results = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(probe, ip): ip
+            executor.submit(run_probe, ip): ip
             for ip in hosts
         }
 
         for future in as_completed(futures):
             result = future.result()
+            if result is None:
+                continue
             results.append(result)
 
             if result.responsive:

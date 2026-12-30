@@ -1,28 +1,47 @@
+import os
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
 from config import CONFIG
 
 
-DB_PATH = (
+DEFAULT_DB_PATH = (
     Path(__file__).resolve().parent.parent
     / "data"
     / "network_monitor.db"
 )
+configured_path = os.environ.get("NETWORK_MONITOR_DB")
+DB_PATH = Path(configured_path).resolve() if configured_path else DEFAULT_DB_PATH
 
 
-def get_connection():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+def get_connection(*, read_only=False, timeout=None, path=None):
+    path = DB_PATH if path is None else Path(path)
+    if not read_only:
+        path.parent.mkdir(parents=True, exist_ok=True)
 
     connection = sqlite3.connect(
-        DB_PATH,
-        timeout=CONFIG.service.database_timeout_seconds
+        path.resolve().as_uri() + "?mode=ro" if read_only else path,
+        uri=read_only,
+        timeout=CONFIG.service.database_timeout_seconds if timeout is None else timeout,
     )
 
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA synchronous = NORMAL")
+    try:
+        connection.execute("PRAGMA foreign_keys = ON")
+        if not read_only:
+            connection.execute("PRAGMA synchronous = NORMAL")
+    except (OSError, sqlite3.Error):
+        connection.close()
+        raise
 
     return connection
+
+
+def add_cadence_column(connection, table, column):
+    # API and collector may initialize the same store concurrently.
+    connection.execute("BEGIN IMMEDIATE")
+    names = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if column not in names:
+        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER CHECK ({column} > 0)")
 
 
 def initialize_database():
@@ -71,11 +90,12 @@ def initialize_database():
                 CREATE INDEX IF NOT EXISTS idx_device_scan
                 ON device_observations(scan_id);
             """)
+            add_cadence_column(connection, "scans", "scheduled_interval_seconds")
     finally:
         connection.close()
 
 
-def save_scan(local_ip, duration, results, devices):
+def save_scan(local_ip, duration, results, devices, *, scheduled_interval_seconds=None):
     connection = get_connection()
 
     try:
@@ -86,15 +106,17 @@ def save_scan(local_ip, duration, results, devices):
                     duration_seconds,
                     local_ip,
                     total_hosts,
-                    responsive_hosts
+                    responsive_hosts,
+                    scheduled_interval_seconds
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
             """, (
                 datetime.now(timezone.utc).isoformat(),
                 duration,
                 local_ip,
                 len(results),
-                sum(result.responsive for result in results)
+                sum(result.responsive for result in results),
+                scheduled_interval_seconds
             ))
 
             scan_id = cursor.lastrowid

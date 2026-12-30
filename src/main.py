@@ -512,7 +512,8 @@ def main():
 
         capture_id = save_traffic_capture(
             adapter["ip"],
-            stats
+            stats,
+            scheduled_duration_seconds=args.duration,
         )
 
         print(f"\nTraffic capture {capture_id} saved.")

@@ -3,6 +3,11 @@ import sqlite3
 from database import get_connection
 
 
+SCAN_FIELDS = "id, timestamp, duration_seconds, local_ip, total_hosts, responsive_hosts"
+CAPTURE_FIELDS = """id, timestamp, local_ip, duration_seconds, packets, total_bytes,
+                    inbound_bytes, outbound_bytes, other_bytes"""
+
+
 def fetch_all(query, parameters=()):
     connection = get_connection()
     connection.row_factory = sqlite3.Row
@@ -64,15 +69,15 @@ def get_overview():
                     AS unacknowledged_alerts
         """).fetchone())
 
-        latest_scan = connection.execute("""
-            SELECT *
+        latest_scan = connection.execute(f"""
+            SELECT {SCAN_FIELDS}
             FROM scans
             ORDER BY id DESC
             LIMIT 1
         """).fetchone()
 
-        latest_capture = connection.execute("""
-            SELECT *,
+        latest_capture = connection.execute(f"""
+            SELECT {CAPTURE_FIELDS},
                 total_bytes * 8.0 /
                     NULLIF(duration_seconds, 0) /
                     1000000 AS mbps,
@@ -103,8 +108,8 @@ def get_overview():
 
 
 def get_scans(limit=50):
-    return fetch_all("""
-        SELECT *
+    return fetch_all(f"""
+        SELECT {SCAN_FIELDS}
         FROM scans
         ORDER BY id DESC
         LIMIT ?
@@ -112,8 +117,8 @@ def get_scans(limit=50):
 
 
 def get_scan(scan_id):
-    return fetch_one("""
-        SELECT *
+    return fetch_one(f"""
+        SELECT {SCAN_FIELDS}
         FROM scans
         WHERE id = ?
     """, (scan_id,))
@@ -141,8 +146,8 @@ def get_scan_devices(scan_id):
 
 
 def get_traffic(limit=50):
-    return fetch_all("""
-        SELECT *,
+    return fetch_all(f"""
+        SELECT {CAPTURE_FIELDS},
             total_bytes * 8.0 /
                 NULLIF(duration_seconds, 0) /
                 1000000 AS mbps,
@@ -158,8 +163,8 @@ def get_traffic(limit=50):
 
 
 def get_capture(capture_id):
-    return fetch_one("""
-        SELECT *,
+    return fetch_one(f"""
+        SELECT {CAPTURE_FIELDS},
             total_bytes * 8.0 /
                 NULLIF(duration_seconds, 0) /
                 1000000 AS mbps,

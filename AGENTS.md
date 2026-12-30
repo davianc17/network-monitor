@@ -129,6 +129,11 @@ Implemented:
   temporary SQLite databases, and statement and branch reports
 - GitHub Actions verification workflow with pinned Windows
   toolchains, locked dependencies, and dependency audits
+- Idempotent recording of resolved device-change events
+- Release-readiness safeguards: bounded service shutdown, fatal exit
+  propagation, independent readiness and freshness, an isolated offline
+  smoke runner, and a read-only retention preview
+- Persisted effective collection cadence with backward-compatible freshness
 
 Latest live verification:
 - An active scan completed successfully.
@@ -215,7 +220,7 @@ CI verification on December 29, 2026:
   passed locally. GitHub-hosted execution remains pending.
 
 Session closeout on December 29, 2026:
-- Claude Code and Gemini CLI have root instruction files that import this
+- Gemini CLI has a root instruction file that imports this
   file. Import targets and handoff links were checked locally.
 - Testing, benchmark documentation, CI, and handoff changes are
   uncommitted. The hosted CI run awaits approval to publish the workflow.
@@ -223,6 +228,44 @@ Session closeout on December 29, 2026:
   and next steps.
 - All session-started monitoring, build, and test operations had exited.
   The closeout review collected no new benchmark measurements.
+
+Device-change replay follow-up:
+- On the working tree over `e1e1d4d`, `NEW_DEVICE` and `MAC_CHANGED`
+  are written directly as resolved events once per scan, rule, and
+  subject. The write leaves existing rows and their acknowledgments
+  intact. The alert schema and passive alert path are unchanged.
+- All 55 backend tests passed. The previous expected failure now
+  passes, and eight concurrent evaluations of one synthetic scan
+  produced exactly two expected events. A later scan still recorded
+  a new MAC change. Ruff and git diff --check passed.
+
+Release-readiness verification on December 29, 2026:
+- [Hosted CI for e1e1d4d](https://github.com/davianc17/network-monitor/actions/runs/52625092559)
+  passed both Windows jobs. Candidate CI configuration was checked locally
+  and has not run on a hosted runner.
+- A clean hash-locked Python install and a separate npm ci install passed.
+  All 68 backend tests passed. Backend coverage was 78.9% of statements,
+  65.4% of branches, and 75.8% combined. Ruff, dependency consistency,
+  frontend lint, TypeScript and the production build passed. Both
+  dependency audits returned zero known findings at verification time.
+- Two isolated offline smoke runs passed, including anomaly confirmation
+  and recovery, acknowledgment, replay, raw and adjusted attribution
+  accounting, graceful synthetic shutdown, and database checks.
+- The retention projection preserved current detector results in the
+  synthetic fixture. No live testing or historical deletion occurred.
+  See [the release checklist](docs/release-readiness.md) for remaining gates.
+
+Release follow-up:
+- Synthetic SQLite backup and restore passed. All nine application tables
+  matched, including a committed WAL asset label, acknowledged and resolved
+  alert history, and attribution. No production database was opened.
+- Live smoke scope and prerequisites are documented. Collector-only CLI
+  cadence persistence is verified offline. An additive migration preserves
+  existing rows and API payloads. Rows without cadence use API configuration.
+- Final offline checks passed with 73 backend tests and 78.0% combined
+  coverage. The offline smoke, restore rehearsal, dependency consistency,
+  Ruff, frontend lint, TypeScript, and production build passed. A real
+  Windows Ctrl+Break check with a synthetic child verified launcher cleanup.
 
 ## External Configuration
 
@@ -303,16 +346,16 @@ the same telemetry.
 
 3. Automated testing
    - Backend regression suite and coverage reporting are implemented.
-   - Follow up on the expected failure for resolved device-change alert
-     replay. Expand discovery, enrichment, and capture protocol coverage
+   - Resolved device-change alert replay is covered and fixed.
+     Expand discovery, enrichment, and capture protocol coverage
      as those areas change.
 
 4. GitHub Actions CI/CD
    - Verification workflow implemented and exercised locally:
      backend tests, coverage and lint, frontend lint and build,
      dependency audits, and locked Windows toolchains.
-   - Verify the first hosted run after approval to publish the workflow.
-     Deployment is a separate milestone.
+   - Hosted verification passed for `e1e1d4d`. Verify the release candidate
+     after approved publication. Deployment is a separate milestone.
 
 5. Deployment architecture
    - Separate host-level packet collection from the API
@@ -322,6 +365,10 @@ the same telemetry.
    - Do not assume a container can observe host traffic.
 
 6. Documentation and v1.0 release
+   - Candidate offline verification and the release runbook are complete.
+   - Hosted candidate checks, authorized live validation on fresh Windows
+     with Npcap, packaging, and release notes remain. The synthetic
+     restore rehearsal passed.
    - Architecture diagrams.
    - Installation and usage instructions.
    - Detection methodology.
@@ -352,16 +399,20 @@ Do not begin subsequent milestones automatically.
 - Configuration changes require restarting the affected
   processes. A combined live launcher run with custom TOML
   settings has not been exercised.
-- The Python CI lock targets Windows x64 and CPython 3.12.
-  Build reproducibility was measured on one Windows environment.
-  Hosted execution and cross-platform equivalence remain unverified.
+- The Python CI lock targets Windows x64 and CPython 3.12. Candidate hosted
+  execution and cross-platform equivalence remain unverified.
+- Retention is unlimited. The preview is read-only. It protects
+  references and current detector dependencies, with no guarantee for
+  arbitrary archived replays, novel capture durations, or settings changes.
+- Npcap idle capture and native calls can delay shutdown. The service has
+  a bounded join and the launcher has a forced-stop fallback. Freshness
+  is inferred from timestamps and recorded cadence, with configuration
+  fallback for older observations and one-off scans.
 - Sustained anomalies can influence historical baselines.
 - Detection sequences do not yet enforce maximum time gaps.
 - Network scope currently depends on local IP.
-- Replaying the same scan can duplicate resolved NEW_DEVICE
-  and MAC_CHANGED alert history. The suite tracks this as an
-  expected failure. Open-alert replay and passive confirmation
-  and recovery are covered separately.
+- Existing duplicate device-change rows from older revisions are
+  retained. The updated writer prevents new duplicates on replay.
 - Localized or multiline ipconfig output, full malformed-IP
   validation, and more capture protocol and device enrichment
   paths are outside the current automated coverage.
@@ -436,8 +487,8 @@ Use live network commands only with user authorization.
 
 ## Workflow
 
-Keep this file canonical across coding agents. Claude Code and Gemini
-CLI import it from their root project instruction files. Read
+Keep this file canonical across coding agents. Gemini CLI imports it
+through the root project instruction file. Read
 [docs/handoff.md](docs/handoff.md) before resuming work in a new session.
 Refresh the handoff after each milestone and before switching coding
 agents. Record the current Git state, verified results, and the next

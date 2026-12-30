@@ -1,6 +1,6 @@
 from config import CONFIG
 from database import get_connection
-from alerts import create_alert, resolve_alert
+from alerts import create_alert, record_resolved_scan_event, resolve_alert
 
 
 def detect_device_changes(scan_id, local_ip, devices):
@@ -45,7 +45,7 @@ def detect_device_changes(scan_id, local_ip, devices):
                 if known_mac is None:
                     subject = f"{local_ip}:{mac}"
 
-                    create_alert(
+                    record_resolved_scan_event(
                         "NEW_DEVICE",
                         "info",
                         subject,
@@ -54,11 +54,6 @@ def detect_device_changes(scan_id, local_ip, devices):
                         f"This does not establish that "
                         f"the device is unauthorized.",
                         scan_id
-                    )
-
-                    resolve_alert(
-                        "NEW_DEVICE",
-                        subject
                     )
 
             if settings.detect_mac_changes:
@@ -81,7 +76,7 @@ def detect_device_changes(scan_id, local_ip, devices):
                 if previous and previous[0].lower() != mac:
                     subject = f"{local_ip}:{device.ip}"
 
-                    create_alert(
+                    record_resolved_scan_event(
                         "MAC_CHANGED",
                         "medium",
                         subject,
@@ -91,11 +86,6 @@ def detect_device_changes(scan_id, local_ip, devices):
                         f"reassignment, device replacement, "
                         f"MAC randomization, or spoofing.",
                         scan_id
-                    )
-
-                    resolve_alert(
-                        "MAC_CHANGED",
-                        subject
                     )
 
     finally:

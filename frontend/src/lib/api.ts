@@ -8,6 +8,7 @@ import type {
   Flow,
   ScanDevice,
   Health,
+  MonitorStatus,
 } from './types'
 
 const BASE_URL =
@@ -41,6 +42,9 @@ async function request<T>(
 export const api = {
   health: () =>
     request<Health>('/health'),
+
+  status: () =>
+    request<MonitorStatus>('/status'),
 
   overview: () =>
     request<Overview>('/overview'),

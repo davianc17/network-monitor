@@ -264,6 +264,31 @@ def create_alert(
         connection.close()
 
 
+def record_resolved_scan_event(rule, severity, subject, message, scan_id):
+    """Record a one-time scan event in a single SQLite write."""
+    now = utc_now()
+    connection = get_connection()
+    try:
+        with connection:
+            cursor = connection.execute("""
+                INSERT INTO alerts (
+                    rule, severity, subject, message, source, status,
+                    first_seen, last_seen, resolved_at, scan_id
+                )
+                SELECT ?, ?, ?, ?, 'active', 'resolved', ?, ?, ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM alerts
+                    WHERE source = 'active' AND rule = ? AND subject = ?
+                      AND scan_id = ?
+                )
+            """, (rule, severity, subject, message, now, now, now, scan_id,
+                  rule, subject, scan_id))
+        if cursor.rowcount:
+            logger.warning("[%s] %s | %s", severity.upper(), rule, message)
+    finally:
+        connection.close()
+
+
 def resolve_alert(rule, subject, source="active"):
     connection = get_connection()
 

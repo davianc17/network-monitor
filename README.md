@@ -2,50 +2,62 @@
 
 A Python-based network discovery and security monitoring project built from the ground up to explore networking fundamentals, device discovery, and network security engineering.
 
-## Current Features
+## What it does
 
-- Automatic Windows network configuration detection
-- Network adapter parsing and selection
-- Manual IPv4 subnet and broadcast calculations
-- Bitwise IP address conversion
-- Dynamic host address generation
-- ICMP-based device discovery
-- Sequential network scanning
+Network Monitor combines concurrent IPv4 discovery and device enrichment with
+passive packet capture, a persistent device and alert history, and a local
+dashboard. The Windows monitoring service can identify its own tagged ICMP
+echo traffic. Raw telemetry drives passive alerts, and adjusted metrics are
+available for comparison.
 
-## Project Structure
+## Architecture
 
-```text
-network-monitor/
-├── src/
-│   ├── main.py
-│   ├── network.py
-│   ├── network_config.py
-│   └── scanner.py
-├── tests/
-├── .gitignore
-└── README.md
+- **Windows collector** — concurrent ICMP discovery, ARP and optional
+  hostname enrichment, and Scapy/Npcap capture. The service runs active and
+  passive workers and persists their effective cadence with new observations.
+- **SQLite and detection** — WAL-backed raw telemetry, assets, and alert
+  history. Active rules track device changes and reachability. Passive
+  rules use historical medians and median absolute deviation. Retention is
+  unlimited by default, with a read-only preview.
+- **Local API and dashboard** — FastAPI serves telemetry, alert
+  acknowledgment, liveness, readiness, and freshness. A React and
+  TypeScript dashboard shows devices, topology, traffic, alerts, and history.
+- **Launcher** — starts the collector, API, and dashboard. Windows
+  Ctrl+Break now goes through child cleanup. Fatal worker failures return a
+  nonzero exit.
+
+## Getting started on Windows
+
+The verified development toolchain is Windows x64, Python 3.12.10, Node.js
+26.15.1, and npm 11.21.3. Install [Npcap](https://npcap.com/) for live capture
+with Scapy. The running account needs access to the selected Npcap adapter.
+The offline tests do not capture live traffic. The Npcap version on a fresh
+Windows host still needs release validation.
+
+From the repository root in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv/release-local
+$python = ".venv/release-local/Scripts/python.exe"
+& $python -m pip install --require-hashes -r requirements-ci.txt
+& $python -m pip check
+Push-Location frontend
+npm.cmd ci
+Pop-Location
+& $python src/main.py --help
 ```
 
-## Technologies
+`requirements-ci.txt` pins dependency versions and distribution hashes for
+Windows x64 and CPython 3.12. It includes test and audit tools.
+`requirements.txt` installs flexible runtime dependencies, and
+`requirements-dev.txt` adds flexible test dependencies. Fresh flexible
+installs can resolve different versions from those verified in CI. Use the
+lock for release verification and the checked-in npm lockfile for the dashboard.
 
-- Python 3
-- Windows networking utilities
-- IPv4 and ICMP
-- Python subprocess module
-- Git and GitHub
-
-## Getting Started
-
-Requires Python 3 and Windows.
-
-```bash
-git clone https://github.com/davianc17/network-monitor.git
-cd network-monitor
-python src/main.py
-```
-
-Install the backend dependencies with `python -m pip install -r requirements.txt`
-before running the monitor.
+Once authorized for the selected network, `& $python run.py` starts the
+monitoring service and a loopback API and dashboard. The API has no
+authentication. Keep it on loopback and avoid exposing it through a proxy or
+port forwarding. See the [release checklist and smoke procedures](docs/release-readiness.md).
 
 ## Verified engineering results
 
@@ -53,9 +65,12 @@ before running the monitor.
   Both workers shut down cleanly, and the isolated SQLite database passed
   integrity and foreign-key checks. Attribution reduced the mean flow rate
   by about 11% in that run. Raw metrics continued to drive alerts.
-- Ran 54 backend regression cases with 53 passes and one tracked expected
-  failure. Backend coverage reached 77.5% of statements and 62.8% of branch
-  outcomes. The frontend production build passed.
+- Passed all 73 backend regression cases and the isolated offline smoke.
+  Combined statement and branch coverage reached 78.0%. Frontend
+  lint, TypeScript checking, and the production build passed.
+- Restored a synthetic SQLite backup and verified all 55 rows across nine
+  tables, including alert acknowledgment, asset metadata committed in WAL,
+  and attribution. Integrity and foreign-key checks passed.
 - Reproduced all 19 frontend build files byte-for-byte across two clean
   local installs from the same lockfile and Windows toolchain.
 - Measured a 36.7 ms median cost (+31.5%) for attribution in an offline replay
@@ -99,6 +114,10 @@ Explicit CLI flags such as `--interval`, `--duration`, `--workers`, and
 `--no-resolve-names` take precedence where supported. See
 `src/config.py` for the settings and defaults for discovery, capture,
 detection, service timing, SQLite timeout, and the local API.
+New observations retain the effective collection cadence for freshness
+checks, including CLI overrides. Historical observations without cadence
+fall back to API configuration. Set `NETWORK_MONITOR_DB` to an absolute
+path to select a different SQLite database.
 
 The launcher uses the configured loopback API address and port and sets the
 dashboard API URL when the address or port changes. If starting Uvicorn
@@ -131,7 +150,7 @@ Windows x64 dependency set with artifact hashes and checks that it satisfies
 the development requirements. The frontend uses `npm ci` and the existing
 lockfile.
 
-CI runs focused Python lint, backend tests with coverage, frontend lint and
+CI runs focused Python lint, backend tests with coverage, offline smoke, frontend lint and
 type checking, a production build, and dependency audits. The backend audit
 checks for known advisories in the pinned set. The npm audit fails on high or
 critical advisories. The workflow uses read-only GitHub permissions.
@@ -145,7 +164,7 @@ $ciPython = ".venv\ci-local\Scripts\python.exe"
 & $ciPython -m pip install --dry-run --no-index -r requirements-dev.txt
 & $ciPython -m pip check
 $env:PYTHONPATH = "src"
-& $ciPython -m ruff check --select E9,F63,F7,F82 src tests benchmarks run.py
+& $ciPython -m ruff check --select E9,F63,F7,F82 src tests scripts benchmarks run.py
 & $ciPython -B -m coverage run -m unittest discover -s tests -v
 & $ciPython -B -m coverage report
 & $ciPython -m pip_audit --require-hashes --disable-pip -r requirements-ci.txt
@@ -154,26 +173,13 @@ $env:PYTHONPATH = "src"
 For the frontend job, use `npm.cmd ci --no-audit`, `npm.cmd run lint -- src`,
 `npm.cmd run build`, and `npm.cmd audit --audit-level=high` from `frontend`.
 
-## Development Roadmap
-
-- [x] IPv4 subnet calculations
-- [x] Automatic network configuration detection
-- [x] Sequential ICMP scanning
-- [ ] Concurrent network scanning
-- [ ] MAC address and hostname discovery
-- [ ] Latency measurement
-- [ ] Continuous device monitoring
-- [ ] Packet capture and protocol analysis
-- [ ] Rule-based security detection
-- [ ] SQLite data persistence
-- [ ] API and monitoring dashboard
-- [ ] Automated testing
-- [ ] Docker and CI/CD integration
-
 ## Current Limitations
 
 Windows is required for active scanning. Devices that block ICMP requests
 may go undiscovered, and adapter selection uses a simplified heuristic.
+Packet visibility is limited to the selected adapter. The local API is
+unauthenticated, storage grows without bounds unless managed externally,
+and an idle capture or blocked native call can delay shutdown.
 
 ### Monitoring-generated traffic attribution
 
@@ -202,6 +208,8 @@ This project emphasizes hands-on implementation and understanding of networking 
 
 Intended for educational purposes and authorized network monitoring only.
 
-## Project Status
+## Release status
 
-Early development — v0.1.0
+Candidate source is ready for hosted CI and an authorized live validation run.
+The earlier live benchmark and hosted baseline do not verify this candidate.
+The [v1.0 checklist](docs/release-readiness.md#v10-checklist) tracks the remaining gates.

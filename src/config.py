@@ -68,6 +68,7 @@ class ServiceConfig:
     retry_delay_seconds: int = 5
     health_check_interval_seconds: int = 1
     database_timeout_seconds: float = 30.0
+    shutdown_timeout_seconds: int = 35
 
 
 @dataclass(frozen=True)
@@ -171,6 +172,8 @@ def _validate(config):
         raise ValueError("Passive duration ratios must be positive and include 1.")
     if not 0.001 <= config.service.database_timeout_seconds <= (2**31 - 1) / 1000:
         raise ValueError("service.database_timeout_seconds exceeds SQLite's timeout range.")
+    if not 1 <= config.service.shutdown_timeout_seconds <= 300:
+        raise ValueError("service.shutdown_timeout_seconds must be between 1 and 300.")
     if not _loopback(config.api.host):
         raise ValueError("api.host must be a localhost address.")
     if not 1 <= config.api.port <= 65535:

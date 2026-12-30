@@ -48,15 +48,14 @@ const navigation = [
 
 export default function Layout() {
   const health = useQuery({
-    queryKey: ['health'],
-    queryFn: api.health,
+    queryKey: ['monitor-status'],
+    queryFn: api.status,
     refetchInterval: 10000,
     retry: 1,
   })
 
-  const connected =
-    !health.isError &&
-    health.data?.status === 'healthy'
+  const status = health.isError ? undefined : health.data
+  const connected = status?.readiness === 'ready'
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -95,8 +94,15 @@ export default function Layout() {
                   ? 'API connected'
                   : health.isPending
                     ? 'Connecting'
-                    : 'API unavailable'}
+                    : status
+                      ? 'Storage unavailable'
+                      : 'API unavailable'}
               </span>
+              {connected && status && (
+                <span className="border-l border-slate-200 pl-2 text-xs text-slate-600">
+                  Scan {status.active.state} · Capture {status.passive.state}
+                </span>
+              )}
             </div>
           </div>
 

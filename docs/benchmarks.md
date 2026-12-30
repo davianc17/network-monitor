@@ -177,6 +177,94 @@ builds. Advisory results depend on registry data at query time. Existing
 Starlette and Vite warnings remain. Workflow parsing and policy checks ran
 locally, with hosted execution still pending.
 
+## 2026-12-29 — Device-change replay regression
+
+**Revision and environment:** Working tree over `e1e1d4d`, Windows x64,
+Python 3.12.10, and hash-locked backend dependencies. One full suite run used
+synthetic scans and temporary SQLite databases.
+
+**Method:** Use the [CI backend commands](../README.md#continuous-integration).
+The regression replays a saved device-change scan and checks that original
+rows and acknowledgment survive. A second case evaluates one scan eight
+times across up to four workers, then checks that a later scan can still
+record a new MAC change.
+
+**Results:** 55 of 55 cases passed, up from 53 passes and one expected
+failure across 54 cases. The concurrent case produced two rows, one per
+expected rule. Combined coverage increased from 74.1% to 74.3%
+(+0.2 percentage points on the rounded reports).
+
+**Limits:** The concurrency check is one synthetic workload. It does not
+measure throughput, large-history performance, or live network behavior.
+Historical duplicates were retained. The attribution benchmark was not rerun.
+
+## 2026-12-29 — Release-readiness verification
+
+**Revision and environment:** Uncommitted candidate over `e1e1d4d`,
+Windows x64, Python 3.12.10, Node.js 26.15.1, and npm 11.21.3. The previously
+published revision passed both hosted Windows jobs. [Hosted baseline run](https://github.com/davianc17/network-monitor/actions/runs/52625092559)
+
+**Method:** Fresh isolated Python and frontend installs using the checked-in
+locks. See the [CI reproduction commands](../README.md#continuous-integration)
+and [offline smoke runbook](release-readiness.md#offline-release-smoke-test).
+One final measured backend suite run, one clean frontend build, and two
+offline smoke runs on separate new SQLite databases.
+
+**Results:** All 68 backend tests passed, up 13 cases from the prior 55
+(+23.6%). Coverage was 1,417 of 1,795 statements (78.9%), 357 of 546 branch
+outcomes (65.4%), and 75.8% combined (+1.5 percentage points from 74.3%).
+Both smoke runs observed two synthetic raw echo packets, one matched
+packet, an unchanged mixed-flow count, and passing shutdown and SQLite
+checks. The retention projection fixture used 10 scans and 40 captures.
+The two projected detector comparisons agreed with the original fixture,
+and alert acknowledgments and asset labels were retained. Frontend lint
+passed with six existing warnings. TypeScript, production build, and both
+package advisory checks passed. Advisory findings were zero at query time.
+
+**Limits:** The candidate did not run on hosted CI or on a live network.
+The smoke results do not measure Npcap shutdown or capture accuracy. The
+projection does not establish equivalence for all archived histories or
+future settings. Vite and Starlette warnings remain. Previous attribution
+measurements were preserved and not rerun.
+
+## 2026-12-29 — Synthetic SQLite backup and restore
+
+**Revision and method:** Uncommitted release candidate over `e1e1d4d`, Windows
+x64 and the locked Python 3.12.10 environment. One CLI rehearsal and one
+focused regression run used new synthetic databases and SQLite's online
+backup API with a committed WAL change. See the [rehearsal command](release-readiness.md#isolated-backup-and-restore-rehearsal).
+
+**Results:** The source, backup, and restore matched across all nine
+application tables and all 55 rows. The restored fixture included two alerts,
+one acknowledged and resolved alert, one asset with its committed WAL label,
+and one attribution record. SQLite integrity returned `ok` and the foreign
+key check found zero violations. The regression also rejected directory reuse.
+
+**Limits:** Synthetic data only. Neither production backup size and restore
+time nor cross-version compatibility was measured. No attribution timing
+measurement was repeated.
+
+## 2026-12-29 — Effective cadence and launcher shutdown verification
+
+**Method:** Uncommitted candidate over `e1e1d4d`, Windows x64 and the
+existing locked Python environment. Ran one full regression suite, one
+offline smoke and restore rehearsal, and one frontend lint, TypeScript and
+build pass. See [release-readiness commands](release-readiness.md).
+The smoke runner recorded synthetic overrides of 75 seconds for scans and
+45 seconds for captures. A separate Windows console check sent Ctrl+Break
+to a launcher running one short-lived synthetic child.
+
+**Results:** 73 backend tests passed, up five from 68 (+7.4%). Coverage
+was 1,463 of 1,806 statements (81.0%), 374 of 550 branches (68.0%), and
+78.0% combined (+2.2 percentage points). Both synthetic rehearsals passed.
+The standalone launcher check changed from Windows exit code
+`0xC000013A` without cleanup to exit code 0 with cleanup logged. This is
+a behavior check, not a shutdown latency comparison.
+
+**Limits:** No live-network measurements in this entry. The synthetic
+child does not verify Npcap or system DNS cancellation. Hosted CI results
+for the uncommitted candidate are unavailable.
+
 ## Potential resume-ready accomplishments
 
 - Built IPv4 echo attribution that preserves raw capture accounting and

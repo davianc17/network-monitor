@@ -5,6 +5,7 @@ import ipaddress
 from collections import Counter
 from dataclasses import dataclass, field
 from config import CONFIG
+from network_config import CollectionUnavailable
 
 from scapy.all import (
     sniff,
@@ -50,7 +51,7 @@ def get_capture_interface(local_ip):
         if interface.ip == local_ip:
             return interface
 
-    raise RuntimeError(
+    raise CollectionUnavailable(
         f"No capture interface found for {local_ip}"
     )
 
@@ -154,7 +155,9 @@ def process_packet(packet, stats, local_mac, *, matched=False):
         attribution.flows[flow] += size
 
 
-def capture_traffic(local_ip, duration=CONFIG.capture.duration_seconds, *, registry=None):
+def capture_traffic(
+    local_ip, duration=CONFIG.capture.duration_seconds, *, registry=None, stop_event=None
+):
     interface = get_capture_interface(local_ip)
 
     local_mac = interface.mac.lower()
@@ -181,9 +184,12 @@ def capture_traffic(local_ip, duration=CONFIG.capture.duration_seconds, *, regis
         iface=interface,
         timeout=duration,
         prn=observe,
+        stop_filter=None if stop_event is None else lambda _: stop_event.is_set(),
         store=False
     )
 
+    if stop_event is not None and stop_event.is_set():
+        return None
     stats.duration = time.monotonic() - start
 
     return stats

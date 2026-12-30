@@ -1,4 +1,7 @@
 import logging
+import signal
+import sqlite3
+import subprocess
 import threading
 import time
 
@@ -6,14 +9,26 @@ from database import configure_database
 from monitor import run_scan
 from capture import capture_traffic, get_capture_interface
 from config import CONFIG
-from network_config import get_active_adapter
+from network_config import CollectionUnavailable, get_active_adapter
 from probe_attribution import ProbeRegistry
 from scanner import ping_host
 from traffic_database import save_traffic_capture
 from traffic_detection import compare_traffic_attribution, evaluate_traffic
 from windows_probe import WindowsEchoSender
+from scapy.error import Scapy_Exception
 
 logger = logging.getLogger(__name__)
+
+
+class ServiceFailure(RuntimeError):
+    """A fatal worker failure or an incomplete shutdown."""
+
+
+def is_recoverable(error):
+    if isinstance(error, sqlite3.OperationalError):
+        code = getattr(error, "sqlite_errorcode", 0)
+        return (code & 0xff) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    return isinstance(error, (CollectionUnavailable, OSError, subprocess.SubprocessError, Scapy_Exception))
 
 
 class MonitoringService:
@@ -32,6 +47,7 @@ class MonitoringService:
 
         self.stop_event = threading.Event()
         self.threads = []
+        self.failed_worker = None
         self.probe_registry = ProbeRegistry()
         self.probe_sender = None
         self.attribution_failed = threading.Event()
@@ -81,10 +97,14 @@ class MonitoringService:
                     run_scan(
                         max_workers=self.max_workers,
                         resolve_names=self.resolve_names,
-                        probe_factory=self.probe_for_adapter
+                        probe_factory=self.probe_for_adapter,
+                        stop_event=self.stop_event,
+                        scheduled_interval_seconds=self.scan_interval,
                     )
 
-                except Exception:
+                except Exception as error:
+                    if not is_recoverable(error):
+                        raise
                     logger.exception(
                         "Active monitoring cycle failed."
                     )
@@ -125,7 +145,7 @@ class MonitoringService:
                     adapter = get_active_adapter()
 
                     if adapter is None:
-                        raise RuntimeError(
+                        raise CollectionUnavailable(
                             "No active network adapter found."
                         )
 
@@ -137,14 +157,18 @@ class MonitoringService:
                     stats = capture_traffic(
                         local_ip=local_ip,
                         duration=self.capture_duration,
-                        registry=registry
+                        registry=registry,
+                        stop_event=self.stop_event,
                     )
+                    if stats is None:
+                        return
                     if self.attribution_failed.is_set():
                         stats.attribution = None
 
                     capture_id = save_traffic_capture(
                         local_ip,
-                        stats
+                        stats,
+                        scheduled_duration_seconds=self.capture_duration,
                     )
 
                     duration = max(
@@ -187,7 +211,9 @@ class MonitoringService:
                                 capture_id,
                             )
 
-                except Exception:
+                except Exception as error:
+                    if not is_recoverable(error):
+                        raise
                     logger.exception(
                         "Passive monitoring cycle failed."
                     )
@@ -200,6 +226,18 @@ class MonitoringService:
             logger.info(
                 "Passive monitoring worker stopped."
             )
+
+    def _run_worker(self, worker):
+        name = threading.current_thread().name
+        try:
+            worker()
+            if self.stop_event.is_set():
+                return
+            logger.error("%s exited unexpectedly.", name)
+        except BaseException:
+            logger.exception("%s failed.", name)
+        self.failed_worker = name
+        self.stop_event.set()
 
     def start(self):
 
@@ -214,6 +252,7 @@ class MonitoringService:
         configure_database()
 
         self.stop_event.clear()
+        self.failed_worker = None
         self.attribution_failed.clear()
         self.probe_registry = ProbeRegistry()
         try:
@@ -223,15 +262,17 @@ class MonitoringService:
 
         self.threads = [
             threading.Thread(
-                target=self.active_worker,
+                target=self._run_worker,
+                args=(self.active_worker,),
                 name="ActiveMonitor",
-                daemon=False
+                daemon=True
             ),
 
             threading.Thread(
-                target=self.passive_worker,
+                target=self._run_worker,
+                args=(self.passive_worker,),
                 name="PassiveMonitor",
-                daemon=False
+                daemon=True
             )
         ]
 
@@ -265,10 +306,14 @@ class MonitoringService:
 
         self.stop_event.set()
 
+        deadline = time.monotonic() + CONFIG.service.shutdown_timeout_seconds
         for thread in self.threads:
             if thread.is_alive():
-                thread.join()
+                thread.join(max(0, deadline - time.monotonic()))
 
+        alive = [thread.name for thread in self.threads if thread.is_alive()]
+        if alive:
+            raise ServiceFailure(f"Shutdown deadline exceeded: {', '.join(alive)}")
         logger.info(
             "Monitoring service stopped."
         )
@@ -279,17 +324,9 @@ class MonitoringService:
             self.start()
 
             while not self.stop_event.wait(CONFIG.service.health_check_interval_seconds):
-
-                if not all(
-                    thread.is_alive()
-                    for thread in self.threads
-                ):
-                    logger.error(
-                        "A monitoring worker exited "
-                        "unexpectedly."
-                    )
-
-                    break
+                # Worker wrappers normally signal failure immediately.
+                if not all(thread.is_alive() for thread in self.threads):
+                    raise ServiceFailure("A monitoring worker exited unexpectedly.")
 
         except KeyboardInterrupt:
             logger.info(
@@ -298,6 +335,8 @@ class MonitoringService:
 
         finally:
             self.stop()
+        if self.failed_worker is not None:
+            raise ServiceFailure(f"Monitoring worker failed: {self.failed_worker}")
 
 
 def run_service(
@@ -313,4 +352,15 @@ def run_service(
         resolve_names=resolve_names
     )
 
-    service.run()
+    def interrupt(_signum, _frame):
+        raise KeyboardInterrupt
+
+    break_signal = getattr(signal, "SIGBREAK", None)
+    if break_signal is None or threading.current_thread() is not threading.main_thread():
+        service.run()
+        return
+    previous = signal.signal(break_signal, interrupt)
+    try:
+        service.run()
+    finally:
+        signal.signal(break_signal, previous)
