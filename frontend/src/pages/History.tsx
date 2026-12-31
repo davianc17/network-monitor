@@ -440,7 +440,8 @@ export default function History() {
               <div className="relative">
                 <Search
                   size={16}
-                  className="absolute left-3 top-3 text-slate-400"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                 />
 
                 <input

@@ -31,8 +31,22 @@ async function request<T>(
   )
 
   if (!response.ok) {
+    let detail = ''
+
+    try {
+      const payload = (await response.json()) as {
+        detail?: unknown
+      }
+
+      if (typeof payload.detail === 'string' && payload.detail.trim()) {
+        detail = `: ${payload.detail.trim()}`
+      }
+    } catch {
+      // Response body may not be JSON; keep the HTTP status message.
+    }
+
     throw new Error(
-      `API request failed: ${response.status}`,
+      `API request failed: ${response.status}${detail}`,
     )
   }
 
