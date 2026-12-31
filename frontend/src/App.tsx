@@ -1,9 +1,10 @@
 
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Link } from 'react-router-dom'
+import { Routes, Route, Link, useLocation } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 
 import Layout from './components/Layout'
+import ErrorBoundary from './components/ErrorBoundary'
 
 const Overview = lazy(() => import('./pages/Overview'))
 const Devices = lazy(() => import('./pages/Devices'))
@@ -57,60 +58,74 @@ function NotFound() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route
           index
           element={
-            <Suspense fallback={<PageLoading />}>
-              <Overview />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Overview />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 
         <Route
           path="devices"
           element={
-            <Suspense fallback={<PageLoading />}>
-              <Devices />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Devices />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 
         <Route
           path="topology"
           element={
-            <Suspense fallback={<PageLoading />}>
-              <Topology />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Topology />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 
         <Route
           path="traffic"
           element={
-            <Suspense fallback={<PageLoading />}>
-              <Traffic />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Traffic />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 
         <Route
           path="alerts"
           element={
-            <Suspense fallback={<PageLoading />}>
-              <Alerts />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Alerts />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 
         <Route
           path="history"
           element={
-            <Suspense fallback={<PageLoading />}>
-              <History />
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <History />
+              </Suspense>
+            </ErrorBoundary>
           }
         />
 

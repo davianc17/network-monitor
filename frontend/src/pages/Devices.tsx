@@ -158,6 +158,12 @@ export default function Devices() {
     setLabel(asset.custom_label ?? '')
   }
 
+  function cancelEditing() {
+    labelMutation.reset()
+    setEditingId(null)
+    setLabel('')
+  }
+
   function saveLabel(id: number) {
     const value = label.trim()
 
@@ -258,7 +264,8 @@ export default function Devices() {
                 <div className="relative">
                   <Search
                     size={16}
-                    className="absolute left-3 top-3 text-slate-400"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                   />
 
                   <input
@@ -405,14 +412,14 @@ export default function Devices() {
                                   event.key === 'Escape' &&
                                   !labelMutation.isPending
                                 ) {
-                                  setEditingId(null)
+                                  cancelEditing()
                                 }
                               }}
                             />
 
                             <button
                               className="text-brand-700"
-                              aria-label="Save label"
+                              aria-label={`Save label for ${asset.custom_label || asset.hostname || asset.current_ip}`}
                               disabled={
                                 labelMutation.isPending ||
                                 !label.trim()
@@ -426,11 +433,9 @@ export default function Devices() {
 
                             <button
                               className="text-slate-400"
-                              aria-label="Cancel editing"
+                              aria-label={`Cancel editing label for ${asset.custom_label || asset.hostname || asset.current_ip}`}
                               disabled={labelMutation.isPending}
-                              onClick={() =>
-                                setEditingId(null)
-                              }
+                              onClick={cancelEditing}
                             >
                               <X size={18} />
                             </button>
@@ -438,7 +443,7 @@ export default function Devices() {
                         ) : (
                           <button
                             className="rounded-md p-2 text-slate-400 hover:bg-brand-50 hover:text-brand-700"
-                            aria-label="Edit device label"
+                            aria-label={`Edit label for ${asset.custom_label || asset.hostname || asset.current_ip}`}
                             disabled={labelMutation.isPending}
                             onClick={() =>
                               startEditing(asset)

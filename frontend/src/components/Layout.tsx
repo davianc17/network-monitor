@@ -59,6 +59,13 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-brand-800 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-[1600px] px-6">
           <div className="flex flex-wrap items-center justify-between gap-4 py-5">
@@ -78,8 +85,13 @@ export default function Layout() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2">
+            <div
+              className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2"
+              role="status"
+              aria-live="polite"
+            >
               <span
+                aria-hidden="true"
                 className={`h-2 w-2 rounded-full ${
                   connected
                     ? 'bg-emerald-500'
@@ -106,7 +118,10 @@ export default function Layout() {
             </div>
           </div>
 
-          <nav className="flex gap-1 overflow-x-auto">
+          <nav
+            className="flex gap-1 overflow-x-auto"
+            aria-label="Primary navigation"
+          >
             {navigation.map(item => {
               const Icon = item.icon
 
@@ -132,7 +147,10 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-6 py-8">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-[1600px] flex-1 px-6 py-8"
+      >
         <Outlet />
       </main>
 
@@ -143,8 +161,8 @@ export default function Layout() {
           </span>
 
           <span>
-            {health.data?.version
-              ? `API v${health.data.version}`
+            {status?.version
+              ? `API v${status.version}`
               : 'Local monitoring platform'}
           </span>
         </div>
