@@ -1,6 +1,7 @@
 import subprocess
 import socket
 import re
+from ipaddress import IPv4Address
 
 from device import Device
 
@@ -21,7 +22,8 @@ def get_arp_table(local_ip):
         line = line.strip()
 
         if line.startswith("Interface:"):
-            current_interface = line.split()[1]
+            fields = line.removeprefix("Interface:").split(maxsplit=1)
+            current_interface = fields[0] if fields else None
             continue
 
         if current_interface != local_ip:
@@ -43,7 +45,11 @@ def get_arp_table(local_ip):
         ):
             continue
 
-        arp_table[ip] = mac.replace("-", ":").lower()
+        try:
+            address = str(IPv4Address(ip))
+        except ValueError:
+            continue
+        arp_table[address] = mac.replace("-", ":").lower()
 
     return arp_table
 

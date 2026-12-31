@@ -347,6 +347,8 @@ def detect_network_conditions(
     results,
     gateway
 ):
+    if not results:
+        return
     settings = CONFIG.active_detection
 
     history_limit = max(
@@ -360,6 +362,15 @@ def detect_network_conditions(
 
     try:
         with connection:
+            # Historical scans can produce device-change events, but cannot
+            # alter current alert state. Reserve the write lock before checking.
+            connection.execute("BEGIN IMMEDIATE")
+            latest_scan = connection.execute("""
+                SELECT MAX(id) FROM scans WHERE local_ip = ?
+            """, (local_ip,)).fetchone()[0]
+            if scan_id != latest_scan:
+                return
+
             for result in results:
                 # Preserve existing network-scoped alert identities.
                 subject = f"{local_ip}:{result.ip}"

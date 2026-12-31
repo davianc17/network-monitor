@@ -16,8 +16,12 @@ Interface: 192.0.2.10 --- 0x7
   192.0.2.2             02-00-00-00-00-02     static
   192.0.2.3             not-a-mac             dynamic
   192.0.2.4             02-00-00-00-00-04     dynamic extra
+  invalid               02-00-00-00-00-05     dynamic
+  192.0.2.999           02-00-00-00-00-06     dynamic
   192.0.2.20            AA-BB-CC-DD-EE-02     dynamic
   224.0.0.22            01-00-5e-00-00-16     static
+Interface:
+  192.0.2.21            02-00-00-00-00-21     dynamic
 """
 
 

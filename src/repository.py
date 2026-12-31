@@ -1,6 +1,6 @@
 import sqlite3
 
-from database import get_connection
+from database import get_connection, is_sqlite_row_id
 
 
 SCAN_FIELDS = "id, timestamp, duration_seconds, local_ip, total_hosts, responsive_hosts"
@@ -117,6 +117,8 @@ def get_scans(limit=50):
 
 
 def get_scan(scan_id):
+    if not is_sqlite_row_id(scan_id):
+        return None
     return fetch_one(f"""
         SELECT {SCAN_FIELDS}
         FROM scans
@@ -163,6 +165,8 @@ def get_traffic(limit=50):
 
 
 def get_capture(capture_id):
+    if not is_sqlite_row_id(capture_id):
+        return None
     return fetch_one(f"""
         SELECT {CAPTURE_FIELDS},
             total_bytes * 8.0 /
@@ -190,6 +194,8 @@ def get_protocols(capture_id):
 
 
 def get_asset(asset_id):
+    if not is_sqlite_row_id(asset_id):
+        return None
     return fetch_one("""
         SELECT *
         FROM assets
@@ -198,6 +204,8 @@ def get_asset(asset_id):
 
 
 def get_alert(alert_id):
+    if not is_sqlite_row_id(alert_id):
+        return None
     return fetch_one("""
         SELECT *
         FROM alerts
