@@ -73,6 +73,8 @@ jobs:
         run: npm.cmd ci --no-audit
       - name: Lint frontend
         run: npm.cmd run lint -- src
+      - name: Test frontend
+        run: npm.cmd test
       - name: Type-check and build frontend
         run: npm.cmd run build
       - name: Audit npm dependencies

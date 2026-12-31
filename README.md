@@ -65,20 +65,27 @@ port forwarding. See the [release checklist and smoke procedures](docs/release-r
   Both workers shut down cleanly, and the isolated SQLite database passed
   integrity and foreign-key checks. Attribution reduced the mean flow rate
   by about 11% in that run. Raw metrics continued to drive alerts.
-- Passed all 73 backend regression cases and the isolated offline smoke.
-  Combined statement and branch coverage reached 78.0%. Frontend
-  lint, TypeScript checking, and the production build passed.
+- **Verified backend audit and refactor:** 103 backend tests passing
+  (89.82% statements, 82.31% branches, 88.032% combined on `f99c7d0`),
+  single-transaction active/passive alert integrity, outer-header flow
+  accounting, and validated Windows adapter selection.
+- **Verified frontend regression suite:** 6 Vitest test files / 14 tests
+  passing (`npm.cmd test`), 0 `oxlint` warnings/errors, clean TypeScript
+  and Vite production build, and 0 high/critical npm advisories on `de0a4b3`.
 - Restored a synthetic SQLite backup and verified all 55 rows across nine
   tables, including alert acknowledgment, asset metadata committed in WAL,
   and attribution. Integrity and foreign-key checks passed.
 - Reproduced all 19 frontend build files byte-for-byte across two clean
   local installs from the same lockfile and Windows toolchain.
-- Measured a 36.7 ms median cost (+31.5%) for attribution in an offline replay
-  of 5,760 synthetic frames, over seven runs per mode. Raw counters agreed
-  in every run.
+- Benchmarked raw packet accounting (−68.7% median on `f99c7d0` vs `17351f3`)
+  and passive evaluation (−41.4% median on `f99c7d0` vs `17351f3`) on
+  synthetic workloads, separate from the earlier refactor connection-reuse
+  benchmark.
 
-Methods, historical results, limitations, and portfolio or resume candidates
-are maintained in [Engineering benchmarks and verification](docs/benchmarks.md).
+See the [native Windows deployment guide](docs/deployment.md) for setup,
+operations, and troubleshooting. Methods, historical results, limitations,
+and portfolio or resume candidates are maintained in
+[Engineering benchmarks and verification](docs/benchmarks.md).
 
 ## Optional configuration
 
@@ -150,8 +157,8 @@ Windows x64 dependency set with artifact hashes and checks that it satisfies
 the development requirements. The frontend uses `npm ci` and the existing
 lockfile.
 
-CI runs focused Python lint, backend tests with coverage, offline smoke, frontend lint and
-type checking, a production build, and dependency audits. The backend audit
+CI runs focused Python lint, backend tests with coverage, offline smoke, frontend lint,
+Vitest regression tests (`npm.cmd test`), type checking, a production build, and dependency audits. The backend audit
 checks for known advisories in the pinned set. The npm audit fails on high or
 critical advisories. The workflow uses read-only GitHub permissions.
 
@@ -171,15 +178,21 @@ $env:PYTHONPATH = "src"
 ```
 
 For the frontend job, use `npm.cmd ci --no-audit`, `npm.cmd run lint -- src`,
-`npm.cmd run build`, and `npm.cmd audit --audit-level=high` from `frontend`.
+`npm.cmd test`, `npm.cmd run build`, and `npm.cmd audit --audit-level=high`
+from `frontend`.
 
 ## Current Limitations
 
-Windows is required for active scanning. Devices that block ICMP requests
-may go undiscovered, and adapter selection uses a simplified heuristic.
-Packet visibility is limited to the selected adapter. The local API is
-unauthenticated, storage grows without bounds unless managed externally,
-and an idle capture or blocked native call can delay shutdown.
+Windows is required for active scanning, and adapter parsing relies on
+English-language `ipconfig` output. Large subnets eagerly allocate host
+lists and futures during scanning. Devices that block ICMP requests may go
+undiscovered, and adapter selection uses a simplified heuristic.
+Switched Ethernet packet visibility is limited to the selected adapter.
+Scans and captures persist before downstream asset or alert post-processing,
+so an interruption or processing failure can leave stored telemetry without
+derived state. The local API is unauthenticated, storage grows without bounds
+unless managed externally, and an idle capture or blocked native call can
+delay shutdown.
 
 ### Monitoring-generated traffic attribution
 

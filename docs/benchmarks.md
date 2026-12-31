@@ -296,6 +296,46 @@ SQLite `PRAGMA integrity_check` returned `ok`.
 contention. Gains reflect eliminated connect/close and per-statement commit
 overhead rather than live network or multi-process throughput.
 
+## 2026-12-31 — Backend audit verification and synthetic benchmarks
+
+**Status:** Repeated offline benchmark and test-suite verification comparing
+the engineering-quality refactor baseline (`17351f3`) with the backend audit
+candidate (`audit/backend` at `f99c7d0`). These results are separate from the
+earlier 2026-12-30 refactor benchmark above because the baseline for this
+comparison already includes connection reuse (`F-03`) and read-only snapshots
+(`F-04`).
+
+**Environment and workload:** Windows 11 x64, CPython 3.12.10, SQLite 3.49.1,
+Scapy 2.8.0. Detection fixture held 64 hosts, 20 scans, and 40 captures.
+Packet accounting replayed 5,760 decoded frames per sample from 192 unique
+synthetic frames, including 1,920 tagged frames per sample. One warm-up and
+seven measured runs per operation or mode.
+
+```powershell
+$env:PYTHONPATH = 'src'
+python -B benchmarks/detection_queries.py --hosts 64 --scans 20 --captures 40 --repeats 7
+python -B benchmarks/packet_accounting.py --rounds 30 --repeats 7
+```
+
+| Operation | Baseline `17351f3` median (range) | Candidate `f99c7d0` median (range) | Median change |
+| --- | ---: | ---: | ---: |
+| Active evaluation | 4.023 ms (3.902–4.144) | 4.042 ms (3.994–4.361) | +0.019 ms (+0.5%) |
+| Passive evaluation | 2.495 ms (2.390–2.812) | 1.461 ms (1.345–1.567) | −1.034 ms (−41.4%) |
+| Attribution comparison | 1.119 ms (1.072–1.378) | 1.092 ms (1.081–1.224) | −0.027 ms (−2.4%) |
+| Raw packet accounting | 100.867 ms (97.926–112.548) | 31.545 ms (30.987–32.446) | −69.322 ms (−68.7%) |
+| Attributed packet accounting | 125.179 ms (124.337–132.567) | 54.073 ms (53.110–54.681) | −71.106 ms (−56.8%) |
+
+Backend suite results: `17351f3` passed 97/97 tests (89.68% statements, 81.85%
+branches, 87.836% combined); `f99c7d0` passed 103/103 tests (89.82%
+statements, 82.31% branches, 88.032% combined). Both passed the native ICMP
+open/close test outside the restricted sandbox without sending an echo.
+SQLite integrity returned `ok` in both detection benchmarks.
+
+**Limits:** Single-host, small synthetic workload results excluding live
+capture, native probe latency, and concurrent database writer contention.
+Overlapping active and comparison ranges do not establish a consistent
+difference.
+
 ## Potential resume-ready accomplishments
 
 - Built IPv4 echo attribution that preserves raw capture accounting and

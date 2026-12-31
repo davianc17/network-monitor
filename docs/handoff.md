@@ -6,41 +6,53 @@ Use [AGENTS.md](../AGENTS.md) for canonical project instructions,
 
 ## Candidate status
 
-This is the source-publication handoff, without a v1.0 tag or release.
+Integrated v1.0.0 release candidate on `refactor/engineering-quality`,
+combining `audit/backend` (`f99c7d0`, merge `bee6f59`) and
+`release/frontend` (`de0a4b3`, merge `c9af1e8`) over `17351f3`.
+No v1.0.0 tag, release, merge to `main`, or push has occurred.
 Use `git rev-parse HEAD` and `git status --short --branch` to identify the
-published revision and worktree state. The earlier hosted workflow
+exact candidate revision. The earlier hosted workflow
 [52625092559](https://github.com/davianc17/network-monitor/actions/runs/52625092559)
-passed for `e1e1d4d`. It predates the current candidate.
+passed for `e1e1d4d` and predates this candidate.
 
-The candidate includes idempotent device-change events, bounded service
-shutdown and fatal exit handling, independent API readiness and telemetry
-freshness, an offline smoke runner, a synthetic SQLite backup and restore
-rehearsal, and a read-only retention preview. New observations record the
-effective cadence, including CLI overrides. Older rows use API configuration.
-Windows Ctrl+Break now invokes launcher child cleanup. Raw metrics still
-drive alerts. Adjusted detection remains comparison-only.
+The candidate includes:
+- Backend audit fixes: single-transaction latest-observation guards for
+  active and passive alerts, validated Windows adapter/IPv4 gateway
+  selection with malformed ARP skipping, outer-header flow accounting,
+  64-bit SQLite row ID bounds checks, and atomic `UPDATE ... RETURNING *`
+  asset label updates.
+- Frontend reliability and accessibility fixes: route-level
+  `ErrorBoundary`, numeric/date formatter guards, FastAPI error detail
+  extraction, stale version clearing on error, retained `(0)` protocol
+  filter option, cancel/Escape error resets, and ARIA landmarks/labels.
+- Automated frontend regression tests (`npm.cmd test`, Vitest + React
+  Testing Library, 6 files / 14 tests) wired into `.github/workflows/ci.yml`.
+- Native Windows deployment guide in [deployment.md](deployment.md).
+- Raw metrics still drive passive alerts. Adjusted detection remains
+  comparison-only. API and SQLite schema contracts are preserved.
 
-## Verified before publication
+## Verified before integration
 
-- All 73 backend tests passed with 78.0% combined coverage. Ruff, dependency
-  checks, offline smoke, frontend lint, TypeScript, and production build
-  passed. Existing frontend and Starlette warnings remain.
-- The SQLite rehearsal verified 55 synthetic rows across nine tables, alert
-  acknowledgment, an asset label committed in WAL, attribution, integrity,
-  and foreign keys.
-- An offline Windows Ctrl+Break test verified cleanup with a synthetic child.
-  It did not exercise live Npcap shutdown. Historical benchmarks are preserved.
+- Backend audit (`f99c7d0`): 103/103 tests passed (89.82% statements,
+  82.31% branches, 88.032% combined), Ruff, `compileall`, `pip check`,
+  `pip_audit`, offline smoke, retention preview, and restore rehearsal.
+- Frontend track (`de0a4b3`): 6 test files / 14 tests passed, `oxlint src`
+  (0 warnings, 0 errors), `tsc -b && vite build`, `npm audit
+  --audit-level=high` (0 vulnerabilities).
+- Integrated offline acceptance results are recorded in
+  `C:\Users\dcabr\network-monitor-coordination\INTEGRATION.md`.
 
 ## Remaining release gates
 
-1. Check both hosted Windows CI jobs for the published candidate and record
-   their run URL and conclusions. Local verification is complete.
-2. Obtain separate confirmation of the adapter and authorized subnet before
-   live traffic. Use the [isolated live procedure](release-readiness.md#live-network-smoke-procedure)
-   with shared TOML and a disposable database. Verify Npcap access, discovery,
-   capture and attribution, dashboard status, shutdown, and SQLite integrity.
-3. Confirm the loopback-only release scope and finalize packaging and notes
-   before considering a v1.0 tag or release. Retention remains read-only.
+1. Execute authorized single-host live Windows/Npcap acceptance per
+   [release-readiness.md](release-readiness.md#live-network-smoke-procedure)
+   using an isolated database and shared TOML.
+2. Push (when approved) and verify both hosted Windows CI jobs on the
+   integrated candidate commit.
+3. Confirm loopback-only release scope, unlimited retention note, and
+   known limitations (large-subnet allocation, localized Windows command
+   output, telemetry-before-post-processing interruptions, adapter-visible
+   traffic) before merging to `main` or tagging `v1.0.0`.
 
 ## Engineering review branch (`refactor/engineering-quality`)
 

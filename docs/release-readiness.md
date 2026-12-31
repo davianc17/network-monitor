@@ -176,11 +176,13 @@ restore, or retention execution.
 
 ## v1.0 checklist
 
-- [x] Existing hosted CI succeeded for the committed baseline.
-- [x] Candidate dependency install, offline regression and smoke checks,
-  and frontend lint, TypeScript, and production build verified locally.
+- [x] Existing hosted CI succeeded for the committed baseline (`e1e1d4d`).
+- [x] Integrated candidate dependency install, backend audit suite (103 tests),
+  offline smoke, restore rehearsal, frontend lint, Vitest regression suite
+  (14 tests), TypeScript, and production build verified locally.
+- [x] Native Windows deployment guide added in [deployment.md](deployment.md).
 - [x] Read-only retention preview and archive/restore requirements documented.
-- [ ] Verify hosted CI for the release candidate after approved publication.
+- [ ] Verify hosted CI for the integrated release candidate after approved publication.
 - [ ] Execute the authorized live smoke on the candidate and validate Npcap
   install and shutdown on a fresh Windows host.
 - [ ] Confirm loopback-only release scope and document unbounded storage if
@@ -189,5 +191,15 @@ restore, or retention execution.
   alert acknowledgment, asset metadata, and attribution.
 - [x] Verify effective cadence overrides, historical fallback, and the
   launcher Ctrl+Break path with synthetic and offline checks.
+- [ ] Complete interactive browser acceptance across all six routes.
 - [ ] Finalize release packaging and notes. Rehearse on an approved
   representative backup before enabling any future retention cleanup.
+
+## Known operational limitations
+
+- Large subnets eagerly allocate host lists and futures during scanning.
+- Windows adapter parsing relies on English-language `ipconfig` output.
+- Scans and captures persist before downstream asset/alert post-processing;
+  a later failure or interruption can leave telemetry without derived state.
+- Switched Ethernet capture is adapter-visible only, not network-wide.
+- Local API is loopback-only and unauthenticated; retention is unlimited.

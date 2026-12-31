@@ -104,14 +104,16 @@ select {
   background: #115e59;
 }
 
-.field {
-  background: white;
-  border: 1px solid #dce4e7;
-  border-radius: 7px;
-  padding: 9px 12px;
-  font-size: 13px;
-}
+@layer components {
+  .field {
+    background: white;
+    border: 1px solid #dce4e7;
+    border-radius: 7px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
 
-.field:focus {
-  outline: 2px solid #14b8a6;
+  .field:focus {
+    outline: 2px solid #14b8a6;
+  }
 }
