@@ -40,6 +40,35 @@ type SortField =
   | 'protocol'
   | 'total_bytes'
 
+function SortHeader({
+  field,
+  label,
+  sortField,
+  ascending,
+  onSort,
+}: {
+  field: SortField
+  label: string
+  sortField: SortField
+  ascending: boolean
+  onSort: (field: SortField) => void
+}) {
+  return (
+    <button
+      className="flex items-center gap-2"
+      onClick={() => onSort(field)}
+    >
+      {label}
+
+      {sortField === field && (
+        ascending
+          ? <ArrowUp size={12} />
+          : <ArrowDown size={12} />
+      )}
+    </button>
+  )
+}
+
 export default function Traffic() {
   const [selectedId, setSelectedId] =
     useState<number | null>(null)
@@ -155,29 +184,6 @@ export default function Traffic() {
       setSortField(field)
       setAscending(field !== 'total_bytes')
     }
-  }
-
-  function SortHeader({
-    field,
-    label,
-  }: {
-    field: SortField
-    label: string
-  }) {
-    return (
-      <button
-        className="flex items-center gap-2"
-        onClick={() => changeSort(field)}
-      >
-        {label}
-
-        {sortField === field && (
-          ascending
-            ? <ArrowUp size={12} />
-            : <ArrowDown size={12} />
-        )}
-      </button>
-    )
   }
 
   function selectCapture(id: number | null) {
@@ -537,7 +543,8 @@ export default function Traffic() {
             <div className="relative">
               <Search
                 size={16}
-                className="absolute left-3 top-3 text-slate-400"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -560,6 +567,13 @@ export default function Traffic() {
               }
             >
               <option value="all">All protocols</option>
+
+              {protocolFilter !== 'all' &&
+                !availableProtocols.includes(protocolFilter) && (
+                  <option value={protocolFilter}>
+                    {protocolFilter} (0)
+                  </option>
+                )}
 
               {availableProtocols.map(protocol => (
                 <option
@@ -586,35 +600,79 @@ export default function Traffic() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>
+                  <th
+                    aria-sort={
+                      sortField === 'source_ip'
+                        ? ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <SortHeader
                       field="source_ip"
                       label="Source address"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
                   <th>Source port</th>
 
-                  <th>
+                  <th
+                    aria-sort={
+                      sortField === 'destination_ip'
+                        ? ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <SortHeader
                       field="destination_ip"
                       label="Destination address"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
                   <th>Destination port</th>
 
-                  <th>
+                  <th
+                    aria-sort={
+                      sortField === 'protocol'
+                        ? ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <SortHeader
                       field="protocol"
                       label="Protocol"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
 
-                  <th>
+                  <th
+                    aria-sort={
+                      sortField === 'total_bytes'
+                        ? ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <SortHeader
                       field="total_bytes"
                       label="Data transferred"
+                      sortField={sortField}
+                      ascending={ascending}
+                      onSort={changeSort}
                     />
                   </th>
                 </tr>

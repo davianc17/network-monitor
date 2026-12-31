@@ -1,6 +1,6 @@
 import sqlite3
 
-from database import get_connection
+from database import get_connection, is_sqlite_row_id
 
 
 def initialize_assets():
@@ -132,17 +132,24 @@ def get_assets():
 
 
 def label_asset(asset_id, label):
+    return label_asset_and_get(asset_id, label) is not None
+
+
+def label_asset_and_get(asset_id, label):
+    if not is_sqlite_row_id(asset_id):
+        return None
     connection = get_connection()
+    connection.row_factory = sqlite3.Row
 
     try:
         with connection:
-            cursor = connection.execute("""
+            row = connection.execute("""
                 UPDATE assets
                 SET custom_label = ?
                 WHERE id = ?
-            """, (label, asset_id))
-
-            return cursor.rowcount > 0
+                RETURNING *
+            """, (label, asset_id)).fetchone()
+            return dict(row) if row is not None else None
 
     finally:
         connection.close()

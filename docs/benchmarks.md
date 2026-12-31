@@ -265,6 +265,133 @@ a behavior check, not a shutdown latency comparison.
 child does not verify Npcap or system DNS cancellation. Hosted CI results
 for the uncommitted candidate are unavailable.
 
+## 2026-12-30 — Detection query connection reuse and snapshot benchmark
+
+**Status:** Repeatable offline benchmark. Working tree on local branch
+`refactor/engineering-quality` over `101136f`.
+
+**Environment and workload:** Windows 11, Python 3.12.10, SQLite 3.49.1.
+Synthetic WAL-backed SQLite database with 64 hosts, 20 scans, and 40 captures
+(including one MAC change on the final scan and matched attribution rows).
+
+**Method:** One warm-up and seven measured runs calling `evaluate_scan()`,
+`evaluate_traffic()`, and `compare_traffic_attribution()` on the same
+fixture before and after connection reuse (`F-03`) and read-only snapshot
+isolation (`F-04`).
+
+```powershell
+$env:PYTHONPATH = "src"
+.venv\ci-backend\Scripts\python.exe -B benchmarks/detection_queries.py --hosts 64 --scans 20 --captures 40 --repeats 7
+```
+
+| Operation | Before median (range) | After median (range) | Change |
+| --- | ---: | ---: | ---: |
+| `evaluate_scan()` | 115.252 ms (109.647–137.409) | 5.224 ms (5.118–5.564) | −110.028 ms (−95.5%) |
+| `evaluate_traffic()` | 8.811 ms (8.461–9.404) | 3.625 ms (3.460–3.654) | −5.186 ms (−58.9%) |
+| `compare_traffic_attribution()` | 1.993 ms (1.901–2.764) | 1.505 ms (1.459–1.641) | −0.488 ms (−24.5%) |
+
+SQLite `PRAGMA integrity_check` returned `ok`.
+
+**Limits:** Single synthetic dataset on local SSD with no concurrent writer
+contention. Gains reflect eliminated connect/close and per-statement commit
+overhead rather than live network or multi-process throughput.
+
+## 2026-12-31 — Backend audit verification and synthetic benchmarks
+
+**Status:** Repeated offline benchmark and test-suite verification comparing
+the engineering-quality refactor baseline (`17351f3`) with the backend audit
+candidate (`audit/backend` at `f99c7d0`). These results are separate from the
+earlier 2026-12-30 refactor benchmark above because the baseline for this
+comparison already includes connection reuse (`F-03`) and read-only snapshots
+(`F-04`).
+
+**Environment and workload:** Windows 11 x64, CPython 3.12.10, SQLite 3.49.1,
+Scapy 2.8.0. Detection fixture held 64 hosts, 20 scans, and 40 captures.
+Packet accounting replayed 5,760 decoded frames per sample from 192 unique
+synthetic frames, including 1,920 tagged frames per sample. One warm-up and
+seven measured runs per operation or mode.
+
+```powershell
+$env:PYTHONPATH = 'src'
+python -B benchmarks/detection_queries.py --hosts 64 --scans 20 --captures 40 --repeats 7
+python -B benchmarks/packet_accounting.py --rounds 30 --repeats 7
+```
+
+| Operation | Baseline `17351f3` median (range) | Candidate `f99c7d0` median (range) | Median change |
+| --- | ---: | ---: | ---: |
+| Active evaluation | 4.023 ms (3.902–4.144) | 4.042 ms (3.994–4.361) | +0.019 ms (+0.5%) |
+| Passive evaluation | 2.495 ms (2.390–2.812) | 1.461 ms (1.345–1.567) | −1.034 ms (−41.4%) |
+| Attribution comparison | 1.119 ms (1.072–1.378) | 1.092 ms (1.081–1.224) | −0.027 ms (−2.4%) |
+| Raw packet accounting | 100.867 ms (97.926–112.548) | 31.545 ms (30.987–32.446) | −69.322 ms (−68.7%) |
+| Attributed packet accounting | 125.179 ms (124.337–132.567) | 54.073 ms (53.110–54.681) | −71.106 ms (−56.8%) |
+
+Backend suite results: `17351f3` passed 97/97 tests (89.68% statements, 81.85%
+branches, 87.836% combined); `f99c7d0` passed 103/103 tests (89.82%
+statements, 82.31% branches, 88.032% combined). Both passed the native ICMP
+open/close test outside the restricted sandbox without sending an echo.
+SQLite integrity returned `ok` in both detection benchmarks.
+
+**Limits:** Single-host, small synthetic workload results excluding live
+capture, native probe latency, and concurrent database writer contention.
+Overlapping active and comparison ranges do not establish a consistent
+difference.
+
+## 2026-12-31 — Controlled live Windows/Npcap acceptance (v1.0.0 candidate)
+
+**Status:** Observed authorized live verification on `refactor/engineering-quality`
+at `aa122db` (version reconciled to `1.0.0` over integration candidate `d2ea641`).
+
+**Environment and workload:** Non-elevated Windows 11 x64, CPython 3.12.10,
+Scapy 2.8.0, Npcap, one physical Ethernet adapter on an authorized home IPv4
+`/24` subnet (254 usable host addresses), disposable SQLite database outside
+the repository, shared TOML config (`scan_interval = 60`,
+`duration_seconds = 30`, `resolve_names = false`). Private addresses, MACs,
+hostnames, adapter GUIDs, and packet contents are excluded.
+
+**Method:** Supervised `src/main.py --service --interval 60 --duration 30`
+until 12 persisted captures and at least two full adjusted comparison
+evaluations were recorded, then sent `CTRL_BREAK_EVENT` for graceful shutdown.
+Read-only SQLite verification checked WAL mode, integrity, foreign keys,
+direction sums, protocol packet sums, attribution bounds, and relative deltas.
+
+**Results:**
+- **Independently verified live database and log evidence:**
+  - Completed **7 scans** (`1,778` ping observations, `152` device
+    observations, `22` assets) and **12 captures** (`87` protocol rows,
+    `1,711` flows, `12` `windows-icmp-echo-v1` attribution rows).
+  - **10** warming-up comparison entries and **10** separate baseline
+    messages (not 20 comparison entries), plus **2** full adjusted comparison
+    evaluations (captures #11 and #12 against 10 and 11 prior samples).
+  - Attribution matched `210` total packets (range `4–34` per capture).
+    Mean relative **adjusted telemetry** differences (not reductions in actual
+    network traffic): bandwidth **−0.453%**, outbound **−0.564%**, packet rate
+    **−1.258%**, flow rate **−11.899%**.
+  - Zero worker errors, zero attribution fallbacks, zero direction/protocol/
+    attribution/flow accounting violations, zero foreign-key violations,
+    `PRAGMA journal_mode = wal`, `PRAGMA integrity_check = ok`.
+  - Observed active alerts (`2` open `HIGH_LATENCY`, `1` open
+    `HOST_UNRESPONSIVE`, `1` resolved `NEW_DEVICE`). No passive anomalies
+    occurred under ordinary traffic; raw metrics remained authoritative.
+  - Both workers stopped cleanly via `CTRL_BREAK_EVENT` with exit code **0**.
+- **Reported historical run observations (not independently re-measured):**
+  - Total elapsed wall time reported as **370.84 s** and shutdown latency
+    reported as **0.77 s**, with zero orphan collector processes reported.
+  - Live dashboard reported as showing `API v1.0.0`, `API connected | Scan
+    fresh · Capture fresh`, matching aggregate telemetry counts, and 0 console
+    errors.
+
+**Final independent audit (`8d984b3`):** No release-blocking findings.
+103 backend tests passed (89.83% statement, 82.31% branch, 88.04% combined
+coverage), 14 frontend tests passed, zero known dependency advisories at audit
+time, and live database counts and accounting invariants were independently
+verified.
+
+**Limits:** Single home `/24` subnet, one physical Ethernet adapter, ~6.2-minute
+window on the development host, ordinary uncontrolled traffic, and
+`resolve_names = false`. Independent clean-machine installation and broader
+hardware compatibility have not been validated. Passive spike/recovery
+lifecycles remain covered by synthetic offline regressions.
+
 ## Potential resume-ready accomplishments
 
 - Built IPv4 echo attribution that preserves raw capture accounting and

@@ -19,7 +19,7 @@ from database import (
 from assets import (
     initialize_assets,
     get_assets,
-    label_asset
+    label_asset_and_get
 )
 
 from alerts import (
@@ -68,6 +68,8 @@ async def lifespan(app: FastAPI):
     logger.info("Network Monitor API stopped.")
 
 
+APP_VERSION = "1.0.0"
+
 app = FastAPI(
     title="Network Monitor API",
     description=(
@@ -75,7 +77,7 @@ app = FastAPI(
         "traffic telemetry, asset management "
         "and behavioral security monitoring."
     ),
-    version="0.6.0",
+    version=APP_VERSION,
     lifespan=lifespan
 )
 
@@ -100,7 +102,7 @@ class AssetLabelRequest(BaseModel):
 def root():
     return {
         "application": "Network Monitor",
-        "version": "0.6.0",
+        "version": APP_VERSION,
         "documentation": "/docs"
     }
 
@@ -113,7 +115,7 @@ def health():
         return {
             "status": "healthy",
             "database": "connected",
-            "version": "0.6.0"
+            "version": APP_VERSION
         }
 
     except Exception:
@@ -183,13 +185,14 @@ def update_asset_label(
             detail="Label cannot be empty."
         )
 
-    if not label_asset(asset_id, label):
+    asset = label_asset_and_get(asset_id, label)
+    if asset is None:
         raise HTTPException(
             status_code=404,
             detail="Asset not found."
         )
 
-    return get_asset(asset_id)
+    return asset
 
 
 @app.get("/api/scans")

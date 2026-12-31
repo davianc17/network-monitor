@@ -1,13 +1,12 @@
-import uuid
+import ipaddress
 import re
 import subprocess
-import json
 import logging
 
 from manuf import manuf
-import socket
 from concurrent.futures import ThreadPoolExecutor
 from config import CONFIG
+from discovery import resolve_hostname
 
 
 logger = logging.getLogger(__name__)
@@ -38,8 +37,14 @@ def get_manufacturer(mac):
 
 
 def get_local_mac(local_ip):
+    try:
+        validated_ip = str(ipaddress.IPv4Address(local_ip))
+    except (ipaddress.AddressValueError, ValueError):
+        logger.warning("Rejected invalid local IPv4 address for MAC lookup.")
+        return None
+
     command = (
-        f"Get-NetIPAddress -IPAddress '{local_ip}' "
+        f"Get-NetIPAddress -AddressFamily IPv4 -IPAddress '{validated_ip}' "
         "| ForEach-Object { "
         "Get-NetAdapter -InterfaceIndex $_.InterfaceIndex "
         "} | Select-Object -First 1 -ExpandProperty MacAddress"
@@ -88,10 +93,7 @@ def enrich_devices(devices, local_ip):
     return devices
 
 def lookup_hostname(ip):
-    try:
-        return socket.gethostbyaddr(ip)[0]
-    except OSError:
-        return None
+    return resolve_hostname(ip)
 
 
 def enrich_hostnames(devices, max_workers=CONFIG.discovery.hostname_workers):

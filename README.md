@@ -31,8 +31,10 @@ available for comparison.
 The verified development toolchain is Windows x64, Python 3.12.10, Node.js
 26.15.1, and npm 11.21.3. Install [Npcap](https://npcap.com/) for live capture
 with Scapy. The running account needs access to the selected Npcap adapter.
-The offline tests do not capture live traffic. The Npcap version on a fresh
-Windows host still needs release validation.
+The offline tests do not capture live traffic. Fresh dependency installation
+and controlled live acceptance completed on the development host; independent
+clean-machine installation and broader hardware compatibility have not been
+validated.
 
 From the repository root in PowerShell:
 
@@ -61,24 +63,33 @@ port forwarding. See the [release checklist and smoke procedures](docs/release-r
 
 ## Verified engineering results
 
-- Ran seven scans and 12 captures in a six-minute live service check.
+- Ran seven scans and 12 captures in an earlier six-minute live service check
+  and in the controlled `aa122db` live acceptance run on the development host.
   Both workers shut down cleanly, and the isolated SQLite database passed
-  integrity and foreign-key checks. Attribution reduced the mean flow rate
-  by about 11% in that run. Raw metrics continued to drive alerts.
-- Passed all 73 backend regression cases and the isolated offline smoke.
-  Combined statement and branch coverage reached 78.0%. Frontend
-  lint, TypeScript checking, and the production build passed.
+  integrity and foreign-key checks. Adjusted telemetry showed a lower mean flow
+  rate (~11% in the earlier run; −11.899% in `aa122db`), reflecting matched
+  probe packets excluded from adjusted metrics rather than a reduction in
+  actual network traffic. Raw metrics continued to drive alerts.
+- **Final independent audit (`8d984b3`):** No release-blocking findings.
+  103 backend tests passed (89.83% statement, 82.31% branch, 88.04% combined
+  coverage), 14 frontend tests passed (6 Vitest files), zero `oxlint` warnings
+  or errors, clean TypeScript and Vite production build, zero known dependency
+  advisories at audit time, and independently verified live database counts
+  and accounting invariants.
 - Restored a synthetic SQLite backup and verified all 55 rows across nine
   tables, including alert acknowledgment, asset metadata committed in WAL,
   and attribution. Integrity and foreign-key checks passed.
 - Reproduced all 19 frontend build files byte-for-byte across two clean
   local installs from the same lockfile and Windows toolchain.
-- Measured a 36.7 ms median cost (+31.5%) for attribution in an offline replay
-  of 5,760 synthetic frames, over seven runs per mode. Raw counters agreed
-  in every run.
+- Benchmarked raw packet accounting (−68.7% median on `f99c7d0` vs `17351f3`)
+  and passive evaluation (−41.4% median on `f99c7d0` vs `17351f3`) on
+  synthetic workloads, separate from the earlier refactor connection-reuse
+  benchmark.
 
-Methods, historical results, limitations, and portfolio or resume candidates
-are maintained in [Engineering benchmarks and verification](docs/benchmarks.md).
+See the [native Windows deployment guide](docs/deployment.md) for setup,
+operations, and troubleshooting. Methods, historical results, limitations,
+and portfolio or resume candidates are maintained in
+[Engineering benchmarks and verification](docs/benchmarks.md).
 
 ## Optional configuration
 
@@ -150,8 +161,8 @@ Windows x64 dependency set with artifact hashes and checks that it satisfies
 the development requirements. The frontend uses `npm ci` and the existing
 lockfile.
 
-CI runs focused Python lint, backend tests with coverage, offline smoke, frontend lint and
-type checking, a production build, and dependency audits. The backend audit
+CI runs focused Python lint, backend tests with coverage, offline smoke, frontend lint,
+Vitest regression tests (`npm.cmd test`), type checking, a production build, and dependency audits. The backend audit
 checks for known advisories in the pinned set. The npm audit fails on high or
 critical advisories. The workflow uses read-only GitHub permissions.
 
@@ -164,22 +175,28 @@ $ciPython = ".venv\ci-local\Scripts\python.exe"
 & $ciPython -m pip install --dry-run --no-index -r requirements-dev.txt
 & $ciPython -m pip check
 $env:PYTHONPATH = "src"
-& $ciPython -m ruff check --select E9,F63,F7,F82 src tests scripts benchmarks run.py
+& $ciPython -m ruff check --select E9,F63,F7,F82,F401 src tests scripts benchmarks run.py
 & $ciPython -B -m coverage run -m unittest discover -s tests -v
 & $ciPython -B -m coverage report
 & $ciPython -m pip_audit --require-hashes --disable-pip -r requirements-ci.txt
 ```
 
 For the frontend job, use `npm.cmd ci --no-audit`, `npm.cmd run lint -- src`,
-`npm.cmd run build`, and `npm.cmd audit --audit-level=high` from `frontend`.
+`npm.cmd test`, `npm.cmd run build`, and `npm.cmd audit --audit-level=high`
+from `frontend`.
 
 ## Current Limitations
 
-Windows is required for active scanning. Devices that block ICMP requests
-may go undiscovered, and adapter selection uses a simplified heuristic.
-Packet visibility is limited to the selected adapter. The local API is
-unauthenticated, storage grows without bounds unless managed externally,
-and an idle capture or blocked native call can delay shutdown.
+Windows is required for active scanning, and adapter parsing relies on
+English-language `ipconfig` output. Large subnets eagerly allocate host
+lists and futures during scanning. Devices that block ICMP requests may go
+undiscovered, and adapter selection uses a simplified heuristic.
+Switched Ethernet packet visibility is limited to the selected adapter.
+Scans and captures persist before downstream asset or alert post-processing,
+so an interruption or processing failure can leave stored telemetry without
+derived state. The local API is unauthenticated, storage grows without bounds
+unless managed externally, and an idle capture or blocked native call can
+delay shutdown.
 
 ### Monitoring-generated traffic attribution
 
@@ -210,6 +227,9 @@ Intended for educational purposes and authorized network monitoring only.
 
 ## Release status
 
-Candidate source is ready for hosted CI and an authorized live validation run.
-The earlier live benchmark and hosted baseline do not verify this candidate.
-The [v1.0 checklist](docs/release-readiness.md#v10-checklist) tracks the remaining gates.
+The intended `v1.0.0` release candidate passed the final independent audit of
+`8d984b3` with no release-blocking findings, plus controlled live acceptance
+at `aa122db` on the development host. Hosted Windows CI on the integrated
+candidate, independent clean-machine validation, and release publication have
+not yet passed or been executed. The [v1.0 checklist](docs/release-readiness.md#v10-checklist)
+tracks the remaining gates.
