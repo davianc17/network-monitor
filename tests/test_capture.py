@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from scapy.layers.dns import DNS, DNSQR
 from scapy.layers.inet import ICMP, IP, TCP, UDP
-from scapy.layers.inet6 import IPv6
+from scapy.layers.inet6 import IPv6, IPv6ExtHdrHopByHop
 from scapy.layers.l2 import ARP, Ether
 
 from capture import (
@@ -24,6 +24,24 @@ OTHER_MAC = "02:00:00:00:00:03"
 
 
 class CaptureTests(unittest.TestCase):
+    def test_uses_outer_network_and_transport_headers_for_flows(self):
+        ipv6 = IPv6(src="2001:db8::1", dst="2001:db8::2")
+        inner = IP(src="192.0.2.1", dst="192.0.2.2") / UDP(sport=1234, dport=53) / DNS()
+        tunneled = Ether(src=LOCAL_MAC, dst=REMOTE_MAC) / ipv6 / inner
+        error = Ether(src=LOCAL_MAC, dst=REMOTE_MAC) / IP(src="198.51.100.1", dst="198.51.100.2") / ICMP(type=3) / inner
+        extended = ipv6 / IPv6ExtHdrHopByHop() / UDP(sport=123, dport=456)
+
+        stats = TrafficStats()
+        for frame in (tunneled, error, extended):
+            process_packet(frame, stats, LOCAL_MAC)
+
+        self.assertEqual(stats.protocols, {"IPv6 Other": 1, "ICMP": 1, "UDP": 1})
+        self.assertEqual(stats.flows, {
+            ("2001:db8::1", "2001:db8::2", 0, 0, "IPv6 Other"): len(tunneled),
+            ("198.51.100.1", "198.51.100.2", 0, 0, "ICMP"): len(error),
+            ("2001:db8::1", "2001:db8::2", 123, 456, "UDP"): len(extended),
+        })
+
     def test_classify_protocol_precedence(self):
         cases = (
             ("DNS", Ether() / IP() / UDP(dport=53) / DNS(qd=DNSQR(qname="example.test"))),

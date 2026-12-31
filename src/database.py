@@ -14,6 +14,10 @@ configured_path = os.environ.get("NETWORK_MONITOR_DB")
 DB_PATH = Path(configured_path).resolve() if configured_path else DEFAULT_DB_PATH
 
 
+def is_sqlite_row_id(value: int) -> bool:
+    return -(2**63) <= value < 2**63
+
+
 def get_connection(*, read_only=False, timeout=None, path=None):
     path = DB_PATH if path is None else Path(path)
     if not read_only:

@@ -58,6 +58,32 @@ class SubnetTests(unittest.TestCase):
 
 class NetworkAdapterTests(unittest.TestCase):
     @patch("network_config.subprocess.run")
+    def test_skips_invalid_masks_and_uses_ipv4_gateway_continuation(self, run):
+        run.return_value.stdout = """
+Ethernet adapter Invalid:
+   IPv4 Address. . . . . . . . . . . : 198.51.100.5
+   Subnet Mask . . . . . . . . . . . : 255.0.255.0
+   Default Gateway . . . . . . . . . : 198.51.100.1
+
+Ethernet adapter IPv6 Gateway Only:
+   IPv4 Address. . . . . . . . . . . : 203.0.113.10
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : fe80::1%7
+
+Wireless LAN adapter Dual Stack:
+   IPv4 Address. . . . . . . . . . . : 192.0.2.10(Preferred)
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : fe80::1%4
+                                       192.0.2.1
+"""
+        self.assertEqual(get_active_adapter(), {
+            "name": "Wireless LAN adapter Dual Stack:",
+            "ip": "192.0.2.10",
+            "subnet mask": "255.255.255.0",
+            "default gateway": "192.0.2.1",
+        })
+
+    @patch("network_config.subprocess.run")
     def test_parses_adapters_and_selects_first_with_ipv4_mask_and_gateway(self, run):
         run.return_value.stdout = """Windows IP Configuration
 

@@ -4,11 +4,12 @@ from fastapi.testclient import TestClient
 
 from alerts import create_alert
 from api import app
-from assets import update_assets
+from assets import label_asset, update_assets
 from capture import TrafficStats
 from database import save_scan
 from device import Device
 from models import PingResult
+from repository import get_asset
 from traffic_database import save_traffic_capture
 
 from db_support import DatabaseTestCase, HOST_IP, HOST_MAC, LOCAL_IP
@@ -59,6 +60,18 @@ class ApiTests(DatabaseTestCase):
         self.assertEqual(self.client.patch(f"{url}/label", json={"label": " "}).status_code, 422)
         self.assertEqual(self.client.patch("/api/assets/404/label", json={"label": "Missing"}).status_code, 404)
 
+    def test_label_response_is_the_row_written_by_this_request(self):
+        def competing_update(asset_id):
+            label_asset(asset_id, "Other request")
+            return get_asset(asset_id)
+
+        url = f"/api/assets/{self.asset_id}/label"
+        with patch("api.get_asset", side_effect=competing_update):
+            response = self.client.patch(url, json={"label": "This request"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["custom_label"], "This request")
+
     def test_alert_filters_and_acknowledgement(self):
         create_alert("TEST_ACTIVE", "info", LOCAL_IP, "Synthetic", scan_id=self.scan_id)
         passive = create_alert("TEST_PASSIVE", "low", LOCAL_IP, "Synthetic", capture_id=self.capture_id)
@@ -84,3 +97,19 @@ class ApiTests(DatabaseTestCase):
         for path in ("/api/scans?limit=0", "/api/traffic?limit=501", "/api/alerts?source=invalid"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 422)
+
+    def test_out_of_range_sqlite_ids_return_existing_not_found_responses(self):
+        for resource_id in (-(2**63) - 1, 2**63, 2**64 + self.asset_id):
+            for method, url, kwargs in (
+                ("GET", f"/api/assets/{resource_id}", {}),
+                ("PATCH", f"/api/assets/{resource_id}/label", {"json": {"label": "Missing"}}),
+                ("GET", f"/api/scans/{resource_id}", {}),
+                ("GET", f"/api/scans/{resource_id}/devices", {}),
+                ("GET", f"/api/traffic/{resource_id}", {}),
+                ("GET", f"/api/traffic/{resource_id}/protocols", {}),
+                ("GET", f"/api/traffic/{resource_id}/flows", {}),
+                ("GET", f"/api/alerts/{resource_id}", {}),
+                ("PATCH", f"/api/alerts/{resource_id}/acknowledge", {}),
+            ):
+                with self.subTest(method=method, url=url):
+                    self.assertEqual(self.client.request(method, url, **kwargs).status_code, 404)

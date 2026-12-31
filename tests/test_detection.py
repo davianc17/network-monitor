@@ -1,6 +1,7 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from unittest.mock import patch
 
 from alerts import acknowledge_alert, get_alerts
 from capture import TrafficStats
@@ -71,6 +72,25 @@ class ActiveDetectionTests(DatabaseTestCase):
         self.observe()
         self.observe(high)
         self.assertEqual(get_alerts(), [])
+
+    def test_historical_replay_cannot_change_live_latency_alerts(self):
+        high = PingResult(HOST_IP, True, 200)
+        normal = PingResult(HOST_IP, True, 10)
+        self.observe(normal)
+        previous_normal = self.observe(normal)
+        for _ in range(3):
+            previous_high = self.observe(high)
+
+        opened = get_alerts(open_only=True)
+        self.assertEqual(len(opened), 1)
+        evaluate_scan(previous_normal, LOCAL_IP, [normal], [], None)
+        self.assertEqual(get_alerts(open_only=True), opened)
+
+        self.observe(normal)
+        self.observe(normal)
+        evaluate_scan(previous_high, LOCAL_IP, [high], [], None)
+        self.assertEqual(get_alerts(open_only=True), [])
+        self.assertEqual(len(get_alerts()), 1)
 
     def test_device_change_uses_prior_observations_within_scope(self):
         self.observe(devices=[Device(HOST_IP, HOST_MAC)])
@@ -166,6 +186,27 @@ class PassiveDetectionTests(DatabaseTestCase):
         evaluate_traffic(self.save(6000, duration=15))
         self.assertEqual(evaluate_traffic(self.save(6000)), [])
         self.assertEqual(len(evaluate_traffic(self.save(6000))), 1)
+
+    def test_latest_capture_check_and_alert_decision_exclude_concurrent_writes(self):
+        for _ in range(10):
+            self.save()
+        self.save(6000)
+        capture_id = self.save(6000)
+        from traffic_detection import get_open_rules
+
+        with closing(get_connection(timeout=0)) as competing_writer:
+            def check_lock(connection, subject):
+                with self.assertRaises(sqlite3.OperationalError) as error:
+                    competing_writer.execute("BEGIN IMMEDIATE")
+                self.assertEqual(error.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
+                return get_open_rules(connection, subject)
+
+            with patch("traffic_detection.get_open_rules", side_effect=check_lock):
+                detection, = evaluate_traffic(capture_id)
+
+            with competing_writer:
+                competing_writer.execute("BEGIN IMMEDIATE")
+        self.assertEqual(get_alerts()[0]["id"], detection["alert_id"])
 
     def test_each_passive_rule_reports_expected_rate_and_unit(self):
         for _ in range(10):

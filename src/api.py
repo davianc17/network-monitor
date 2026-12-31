@@ -19,7 +19,7 @@ from database import (
 from assets import (
     initialize_assets,
     get_assets,
-    label_asset
+    label_asset_and_get
 )
 
 from alerts import (
@@ -183,13 +183,14 @@ def update_asset_label(
             detail="Label cannot be empty."
         )
 
-    if not label_asset(asset_id, label):
+    asset = label_asset_and_get(asset_id, label)
+    if asset is None:
         raise HTTPException(
             status_code=404,
             detail="Asset not found."
         )
 
-    return get_asset(asset_id)
+    return asset
 
 
 @app.get("/api/scans")

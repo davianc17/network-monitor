@@ -1,4 +1,5 @@
 import subprocess
+from ipaddress import IPv4Address, IPv4Network
 
 
 class CollectionUnavailable(RuntimeError):
@@ -12,24 +13,36 @@ def get_network_config():
     lines = result.stdout.splitlines()
     adapters = []
     current_adapter = {}
+    gateway_indent = None
     for line in lines:
-        if "adapter " in line and line.endswith(":"):
+        field, separator, value = line.strip().partition(":")
+        indent = len(line) - len(line.lstrip())
+        if gateway_indent is not None:
+            if field and indent > gateway_indent:
+                try:
+                    current_adapter["default gateway"] = str(IPv4Address(line.strip()))
+                except ValueError:
+                    continue
+                gateway_indent = None
+                continue
+            gateway_indent = None
+
+        if "adapter " in field and separator and not value:
             if current_adapter:
                 adapters.append(current_adapter)
-            current_adapter = {}
-            current_adapter["name"] = line.strip()
-        if "IPv4 Address" in line:
-            parts = line.split(":", 1)
-            parts = parts[1].strip()
-            current_adapter["ip"] = parts
-        if "Subnet Mask" in line:
-            parts = line.split(":", 1)
-            parts = parts[1].strip()
-            current_adapter["subnet mask"] = parts
-        if "Default Gateway" in line:
-            parts = line.split(":", 1)
-            parts = parts[1].strip()
-            current_adapter["default gateway"] = parts
+            current_adapter = {"name": line.strip()}
+        elif current_adapter and separator:
+            value = value.strip()
+            if field.startswith("IPv4 Address"):
+                current_adapter["ip"] = value.removesuffix("(Preferred)").strip()
+            elif field.startswith("Subnet Mask"):
+                current_adapter["subnet mask"] = value
+            elif field.startswith("Default Gateway"):
+                try:
+                    current_adapter["default gateway"] = str(IPv4Address(value))
+                except ValueError:
+                    current_adapter["default gateway"] = ""
+                    gateway_indent = indent
     if current_adapter:
         adapters.append(current_adapter)
     return adapters
@@ -37,6 +50,12 @@ def get_network_config():
 def get_active_adapter():
     adapters = get_network_config()
     for adapter in adapters:
-        if adapter.get("ip") and adapter.get("subnet mask") and adapter.get("default gateway"):
+        mask = adapter.get("subnet mask", "")
+        try:
+            network = IPv4Network((adapter.get("ip", ""), mask), strict=False)
+            IPv4Address(adapter.get("default gateway", ""))
+        except ValueError:
+            continue
+        if mask == str(network.netmask):
             return adapter
     return None

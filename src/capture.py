@@ -5,6 +5,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from config import CONFIG
 from network_config import CollectionUnavailable
+from scapy.layers.inet6 import (
+    IPv6ExtHdrDestOpt,
+    IPv6ExtHdrFragment,
+    IPv6ExtHdrHopByHop,
+    IPv6ExtHdrRouting,
+    IPv6ExtHdrSegmentRouting,
+)
+from scapy.packet import NoPayload
 
 from scapy.all import (
     sniff,
@@ -55,29 +63,51 @@ def get_capture_interface(local_ip):
     )
 
 
-def classify_protocol(packet):
-    if DNS in packet:
+def _packet_headers(packet):
+    network = packet
+    while not isinstance(network, (IP, IPv6, ARP, NoPayload)):
+        network = network.payload
+    if isinstance(network, NoPayload) or (isinstance(network, IP) and network.frag):
+        return network, None
+
+    transport = network.payload
+    while isinstance(transport, (
+        IPv6ExtHdrDestOpt, IPv6ExtHdrFragment, IPv6ExtHdrHopByHop,
+        IPv6ExtHdrRouting, IPv6ExtHdrSegmentRouting,
+    )):
+        if isinstance(transport, IPv6ExtHdrFragment) and transport.offset:
+            return network, None
+        transport = transport.payload
+    return network, transport
+
+
+def _classify_headers(network, transport):
+    if isinstance(transport, (TCP, UDP)) and isinstance(transport.payload, DNS):
         return "DNS"
 
-    if ARP in packet:
+    if isinstance(network, ARP):
         return "ARP"
 
-    if ICMP in packet:
+    if isinstance(transport, ICMP):
         return "ICMP"
 
-    if TCP in packet:
+    if isinstance(transport, TCP):
         return "TCP"
 
-    if UDP in packet:
+    if isinstance(transport, UDP):
         return "UDP"
 
-    if IPv6 in packet:
+    if isinstance(network, IPv6):
         return "IPv6 Other"
 
-    if IP in packet:
+    if isinstance(network, IP):
         return "IPv4 Other"
 
     return "Other"
+
+
+def classify_protocol(packet):
+    return _classify_headers(*_packet_headers(packet))
 
 
 def process_packet(packet, stats, local_mac, *, matched=False):
@@ -90,12 +120,13 @@ def process_packet(packet, stats, local_mac, *, matched=False):
     stats.packets += 1
     stats.total_bytes += size
 
-    protocol = classify_protocol(packet)
+    network, transport = _packet_headers(packet)
+    protocol = _classify_headers(network, transport)
     stats.protocols[protocol] += 1
 
-    if Ether in packet:
-        source_mac = packet[Ether].src.lower()
-        destination_mac = packet[Ether].dst.lower()
+    if isinstance(packet, Ether):
+        source_mac = packet.src.lower()
+        destination_mac = packet.dst.lower()
 
         if source_mac == local_mac:
             stats.outbound_bytes += size
@@ -111,30 +142,24 @@ def process_packet(packet, stats, local_mac, *, matched=False):
     else:
         stats.other_bytes += size
 
-    if IP in packet:
-        source = packet[IP].src
-        destination = packet[IP].dst
-
-    elif IPv6 in packet:
-        source = packet[IPv6].src
-        destination = packet[IPv6].dst
-
-    else:
+    if not isinstance(network, (IP, IPv6)):
         return
 
+    source = network.src
+    destination = network.dst
     source_port = 0
     destination_port = 0
-    transport = protocol
+    flow_protocol = protocol
 
-    if TCP in packet:
-        source_port = packet[TCP].sport
-        destination_port = packet[TCP].dport
-        transport = "TCP"
+    if isinstance(transport, TCP):
+        source_port = transport.sport
+        destination_port = transport.dport
+        flow_protocol = "TCP"
 
-    elif UDP in packet:
-        source_port = packet[UDP].sport
-        destination_port = packet[UDP].dport
-        transport = "UDP"
+    elif isinstance(transport, UDP):
+        source_port = transport.sport
+        destination_port = transport.dport
+        flow_protocol = "UDP"
 
     stats.endpoints[source] += size
 
@@ -146,7 +171,7 @@ def process_packet(packet, stats, local_mac, *, matched=False):
         destination,
         source_port,
         destination_port,
-        transport
+        flow_protocol
     )
 
     stats.flows[flow] += size

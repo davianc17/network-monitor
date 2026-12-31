@@ -1,6 +1,7 @@
 import logging
 import sqlite3
 
+from contextlib import closing
 from statistics import median
 
 from config import CONFIG
@@ -328,10 +329,11 @@ def evaluate_traffic(capture_id):
         settings.recovery_captures
     )
 
-    connection = get_connection()
-    connection.row_factory = sqlite3.Row
-
-    try:
+    detections = []
+    with closing(get_connection()) as connection, connection:
+        connection.row_factory = sqlite3.Row
+        # Keep the latest-capture check valid until the alert writes commit.
+        connection.execute("BEGIN IMMEDIATE")
         capture = get_capture_metrics(
             connection,
             capture_id
@@ -388,94 +390,79 @@ def evaluate_traffic(capture_id):
             subject
         )
 
-    finally:
-        connection.close()
+        if not evaluations or evaluations[0] is None:
+            logger.info("Traffic baseline warming up or capture metrics unavailable.")
+            return []
 
-    if not evaluations or evaluations[0] is None:
-        logger.info(
-            "Traffic baseline warming up or "
-            "capture metrics unavailable."
-        )
+        for rule, result in evaluations[0].items():
 
-        return []
+            confirmed = has_consecutive_results(
+                evaluations,
+                rule,
+                settings.confirmation_captures,
+                anomalous=True
+            )
 
-    current = evaluations[0]
-    detections = []
+            recovered = has_consecutive_results(
+                evaluations,
+                rule,
+                settings.recovery_captures,
+                anomalous=False
+            )
 
-    connection = get_connection()
-    try:
-        with connection:
-            for rule, result in current.items():
-
-                confirmed = has_consecutive_results(
-                    evaluations,
+            if recovered:
+                resolve_alert(
                     rule,
-                    settings.confirmation_captures,
-                    anomalous=True
-                )
-
-                recovered = has_consecutive_results(
-                    evaluations,
-                    rule,
-                    settings.recovery_captures,
-                    anomalous=False
-                )
-
-                if recovered:
-                    resolve_alert(
-                        rule,
-                        subject,
-                        source="passive",
-                        connection=connection
-                    )
-
-                    continue
-
-                if not result["anomalous"]:
-                    continue
-
-                if not confirmed and rule not in open_rules:
-                    logger.info(
-                        "%s exceeded threshold; "
-                        "awaiting confirmation.",
-                        rule
-                    )
-
-                    continue
-
-                unit = result["unit"]
-
-                message = (
-                    f"{rule}: observed "
-                    f"{result['current_value']:.2f} {unit}, "
-                    f"historical median "
-                    f"{result['baseline_value']:.2f} {unit}, "
-                    f"threshold "
-                    f"{result['threshold']:.2f} {unit}, "
-                    f"MAD {result['mad']:.2f} {unit}. "
-                    f"Statistical traffic anomaly; "
-                    f"not evidence of malicious activity."
-                )
-
-                alert_id = create_alert(
-                    rule=rule,
-                    severity=result["severity"],
-                    subject=subject,
-                    message=message,
-                    capture_id=capture_id,
-                    current_value=result["current_value"],
-                    baseline_value=result["baseline_value"],
-                    threshold=result["threshold"],
-                    unit=unit,
-                    baseline_samples=result["baseline_samples"],
+                    subject,
+                    source="passive",
                     connection=connection
                 )
 
-                detections.append({
-                    **result,
-                    "alert_id": alert_id
-                })
-    finally:
-        connection.close()
+                continue
+
+            if not result["anomalous"]:
+                continue
+
+            if not confirmed and rule not in open_rules:
+                logger.info(
+                    "%s exceeded threshold; "
+                    "awaiting confirmation.",
+                    rule
+                )
+
+                continue
+
+            unit = result["unit"]
+
+            message = (
+                f"{rule}: observed "
+                f"{result['current_value']:.2f} {unit}, "
+                f"historical median "
+                f"{result['baseline_value']:.2f} {unit}, "
+                f"threshold "
+                f"{result['threshold']:.2f} {unit}, "
+                f"MAD {result['mad']:.2f} {unit}. "
+                f"Statistical traffic anomaly; "
+                f"not evidence of malicious activity."
+            )
+
+            alert_id = create_alert(
+                rule=rule,
+                severity=result["severity"],
+                subject=subject,
+                message=message,
+                capture_id=capture_id,
+                current_value=result["current_value"],
+                baseline_value=result["baseline_value"],
+                threshold=result["threshold"],
+                unit=unit,
+                baseline_samples=result["baseline_samples"],
+                connection=connection
+            )
+
+            detections.append({
+                **result,
+                "alert_id": alert_id
+            })
 
     return detections
