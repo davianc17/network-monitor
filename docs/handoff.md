@@ -39,14 +39,18 @@ The candidate includes:
 - Frontend track (`de0a4b3`): 6 test files / 14 tests passed, `oxlint src`
   (0 warnings, 0 errors), `tsc -b && vite build`, `npm audit
   --audit-level=high` (0 vulnerabilities).
-- Integrated offline acceptance results are recorded in
+- Integrated offline acceptance, browser acceptance across all 6 routes,
+  version reconciliation to `1.0.0` (`aa122db`), and controlled live
+  Windows/Npcap acceptance (7 scans, 12 captures, 2 adjusted comparison
+  evaluations, 0.77 s graceful shutdown, exit 0, WAL integrity `ok`,
+  dashboard reporting `API v1.0.0`) are recorded in
+  [benchmarks.md](benchmarks.md) and
   `C:\Users\dcabr\network-monitor-coordination\INTEGRATION.md`.
 
 ## Remaining release gates
 
-1. Execute authorized single-host live Windows/Npcap acceptance per
-   [release-readiness.md](release-readiness.md#live-network-smoke-procedure)
-   using an isolated database and shared TOML.
+1. Final targeted audit by Codex on the integrated `refactor/engineering-quality`
+   candidate.
 2. Push (when approved) and verify both hosted Windows CI jobs on the
    integrated candidate commit.
 3. Confirm loopback-only release scope, unlimited retention note, and

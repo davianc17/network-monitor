@@ -182,16 +182,20 @@ restore, or retention execution.
   (14 tests), TypeScript, and production build verified locally.
 - [x] Native Windows deployment guide added in [deployment.md](deployment.md).
 - [x] Read-only retention preview and archive/restore requirements documented.
+- [x] Verify hosted CI for baseline `e1e1d4d`.
 - [ ] Verify hosted CI for the integrated release candidate after approved publication.
-- [ ] Execute the authorized live smoke on the candidate and validate Npcap
-  install and shutdown on a fresh Windows host.
+- [x] Execute the authorized live smoke on the candidate (`aa122db`) with
+  Npcap: 7 scans, 12 compatible captures, 2 adjusted comparison evaluations,
+  0.77 s graceful `CTRL_BREAK_EVENT` shutdown (exit 0), WAL integrity `ok`,
+  0 FK/accounting violations, and live dashboard reporting `API v1.0.0`.
 - [ ] Confirm loopback-only release scope and document unbounded storage if
   no cleanup policy is approved.
 - [x] Rehearse synthetic backup and restore, including committed WAL data,
   alert acknowledgment, asset metadata, and attribution.
 - [x] Verify effective cadence overrides, historical fallback, and the
   launcher Ctrl+Break path with synthetic and offline checks.
-- [ ] Complete interactive browser acceptance across all six routes.
+- [x] Complete interactive browser acceptance across all six routes
+  (including confirmed `.field` CSS padding fix).
 - [ ] Finalize release packaging and notes. Rehearse on an approved
   representative backup before enabling any future retention cleanup.
 

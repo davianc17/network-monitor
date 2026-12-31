@@ -336,6 +336,49 @@ capture, native probe latency, and concurrent database writer contention.
 Overlapping active and comparison ranges do not establish a consistent
 difference.
 
+## 2026-12-31 — Controlled live Windows/Npcap acceptance (v1.0.0 candidate)
+
+**Status:** Observed authorized live verification on `refactor/engineering-quality`
+at `aa122db` (version reconciled to `1.0.0` over integration candidate `d2ea641`).
+
+**Environment and workload:** Non-elevated Windows 11 x64, CPython 3.12.10,
+Scapy 2.8.0, Npcap, one physical Ethernet adapter on an authorized home IPv4
+`/24` subnet (254 usable host addresses), disposable SQLite database outside
+the repository, shared TOML config (`scan_interval = 60`,
+`duration_seconds = 30`, `resolve_names = false`). Private addresses, MACs,
+hostnames, adapter GUIDs, and packet contents are excluded.
+
+**Method:** Supervised `src/main.py --service --interval 60 --duration 30`
+until 12 persisted captures and at least two full adjusted comparison
+evaluations were recorded, then sent `CTRL_BREAK_EVENT` for graceful shutdown.
+Read-only SQLite verification checked WAL mode, integrity, foreign keys,
+direction sums, protocol packet sums, attribution bounds, and relative deltas.
+
+**Results:**
+- Completed **7 scans** (`1,778` ping observations, `152` device
+  observations, `22` assets) and **12 captures** (`87` protocol rows,
+  `1,711` flows, `12` `windows-icmp-echo-v1` attribution rows) in **370.84 s**.
+- **20** warming-up comparison logs and **2** full adjusted comparison
+  evaluations (captures #11 and #12 against 10 and 11 prior samples).
+- Attribution matched `210` total packets (range `4–34` per capture).
+  Mean relative adjusted deltas: bandwidth **−0.453%**, outbound **−0.564%**,
+  packet rate **−1.258%**, flow rate **−11.899%**.
+- Zero worker errors, zero attribution fallbacks, zero direction/protocol/
+  attribution/flow accounting violations, zero foreign-key violations,
+  `PRAGMA journal_mode = wal`, `PRAGMA integrity_check = ok`.
+- Observed active alerts (`2` open `HIGH_LATENCY`, `1` open
+  `HOST_UNRESPONSIVE`, `1` resolved `NEW_DEVICE`). No passive anomalies
+  occurred under ordinary traffic; raw metrics remained authoritative.
+- Graceful `CTRL_BREAK_EVENT` shutdown completed in **0.77 s** with exit code
+  **0**, both workers stopped cleanly, and zero orphan collector processes
+  remained.
+- Live dashboard rendered `API v1.0.0`, `API connected | Scan fresh · Capture
+  fresh`, and matching aggregate telemetry counts with 0 console errors.
+
+**Limits:** Single home `/24` subnet, one physical Ethernet adapter, ~6.2-minute
+window, ordinary uncontrolled traffic, and `resolve_names = false`. Passive
+spike/recovery lifecycles remain covered by synthetic offline regressions.
+
 ## Potential resume-ready accomplishments
 
 - Built IPv4 echo attribution that preserves raw capture accounting and
