@@ -12,8 +12,10 @@ Recovery starts a new cycle. It does not repeat a partially completed cycle or
 roll back a previously committed scan or capture. For example, a scan can be
 stored even if a later asset or alert write fails.
 
-The default shutdown wait is 35 seconds, configurable as
-`service.shutdown_timeout_seconds` (1–300 seconds). Ordinary network
+The default service shutdown wait is 35 seconds, configurable as
+`service.shutdown_timeout_seconds` (1–300 seconds). The launcher (`run.py`)
+adds a 5-second allowance (`shutdown_timeout_seconds + 5`, 40 seconds default
+total) before requesting forced termination. Ordinary network
 subprocesses have explicit timeouts. Queued probes skip work after stop.
 Scapy's packet callback can notice cancellation when a packet arrives, but an
 idle capture can wait for its configured timeout. A canceled partial capture
@@ -21,7 +23,9 @@ is discarded so it does not enter the detector's baseline. There is no safe
 way to interrupt a blocked native driver or system DNS call in a Python
 thread. A timed-out worker is reported, and the launcher can request process
 tree termination after its deadline. Force termination is a last resort.
-Windows console signaling and Npcap shutdown still require a live smoke run.
+Controlled live Windows/Npcap shutdown completed on the development host at
+`aa122db`; independent clean-machine and broader hardware validation remain
+untested.
 
 | Endpoint | Meaning |
 | --- | --- |
@@ -176,18 +180,27 @@ restore, or retention execution.
 
 ## v1.0 checklist
 
+- [x] Final independent Codex audit of `8d984b3` completed with no
+  release-blocking findings: 103 backend tests passed (89.83% statements,
+  82.31% branches, 88.04% combined), 14 frontend tests passed, zero known
+  dependency advisories at audit time, and independently verified live
+  database counts and accounting invariants.
 - [x] Existing hosted CI succeeded for the committed baseline (`e1e1d4d`).
 - [x] Integrated candidate dependency install, backend audit suite (103 tests),
   offline smoke, restore rehearsal, frontend lint, Vitest regression suite
   (14 tests), TypeScript, and production build verified locally.
 - [x] Native Windows deployment guide added in [deployment.md](deployment.md).
 - [x] Read-only retention preview and archive/restore requirements documented.
-- [x] Verify hosted CI for baseline `e1e1d4d`.
-- [ ] Verify hosted CI for the integrated release candidate after approved publication.
-- [x] Execute the authorized live smoke on the candidate (`aa122db`) with
-  Npcap: 7 scans, 12 compatible captures, 2 adjusted comparison evaluations,
-  0.77 s graceful `CTRL_BREAK_EVENT` shutdown (exit 0), WAL integrity `ok`,
-  0 FK/accounting violations, and live dashboard reporting `API v1.0.0`.
+- [ ] Verify hosted CI for the intended `v1.0.0` candidate after approved publication.
+- [x] Execute the authorized live acceptance on the development host (`aa122db`)
+  with Npcap: 7 scans, 12 compatible captures, 10 warming-up comparison
+  entries + 10 separate baseline messages, 2 full adjusted comparison
+  evaluations, WAL integrity `ok`, and 0 FK/accounting violations (independently
+  verified). Reported run observations: 370.84 s elapsed, 0.77 s graceful
+  shutdown (exit 0), 0 orphan collector processes, and live dashboard showing
+  `API v1.0.0`.
+- [ ] Validate independent clean-machine installation and broader hardware
+  compatibility (not yet validated).
 - [ ] Confirm loopback-only release scope and document unbounded storage if
   no cleanup policy is approved.
 - [x] Rehearse synthetic backup and restore, including committed WAL data,
@@ -196,8 +209,9 @@ restore, or retention execution.
   launcher Ctrl+Break path with synthetic and offline checks.
 - [x] Complete interactive browser acceptance across all six routes
   (including confirmed `.field` CSS padding fix).
-- [ ] Finalize release packaging and notes. Rehearse on an approved
-  representative backup before enabling any future retention cleanup.
+- [ ] Finalize release packaging and notes before tagging/publishing `v1.0.0`.
+  Rehearse on an approved representative backup before enabling any future
+  retention cleanup.
 
 ## Known operational limitations
 
@@ -207,3 +221,8 @@ restore, or retention execution.
   a later failure or interruption can leave telemetry without derived state.
 - Switched Ethernet capture is adapter-visible only, not network-wide.
 - Local API is loopback-only and unauthenticated; retention is unlimited.
+- Transient lazy-route render failures can recover using **Try again**, but
+  rejected lazy imports may require **Reload page**.
+- Fresh dependency installation and live acceptance completed on the
+  development host only; independent clean-machine installation and broader
+  hardware compatibility have not been validated.

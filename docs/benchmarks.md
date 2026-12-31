@@ -355,29 +355,42 @@ Read-only SQLite verification checked WAL mode, integrity, foreign keys,
 direction sums, protocol packet sums, attribution bounds, and relative deltas.
 
 **Results:**
-- Completed **7 scans** (`1,778` ping observations, `152` device
-  observations, `22` assets) and **12 captures** (`87` protocol rows,
-  `1,711` flows, `12` `windows-icmp-echo-v1` attribution rows) in **370.84 s**.
-- **20** warming-up comparison logs and **2** full adjusted comparison
-  evaluations (captures #11 and #12 against 10 and 11 prior samples).
-- Attribution matched `210` total packets (range `4–34` per capture).
-  Mean relative adjusted deltas: bandwidth **−0.453%**, outbound **−0.564%**,
-  packet rate **−1.258%**, flow rate **−11.899%**.
-- Zero worker errors, zero attribution fallbacks, zero direction/protocol/
-  attribution/flow accounting violations, zero foreign-key violations,
-  `PRAGMA journal_mode = wal`, `PRAGMA integrity_check = ok`.
-- Observed active alerts (`2` open `HIGH_LATENCY`, `1` open
-  `HOST_UNRESPONSIVE`, `1` resolved `NEW_DEVICE`). No passive anomalies
-  occurred under ordinary traffic; raw metrics remained authoritative.
-- Graceful `CTRL_BREAK_EVENT` shutdown completed in **0.77 s** with exit code
-  **0**, both workers stopped cleanly, and zero orphan collector processes
-  remained.
-- Live dashboard rendered `API v1.0.0`, `API connected | Scan fresh · Capture
-  fresh`, and matching aggregate telemetry counts with 0 console errors.
+- **Independently verified live database and log evidence:**
+  - Completed **7 scans** (`1,778` ping observations, `152` device
+    observations, `22` assets) and **12 captures** (`87` protocol rows,
+    `1,711` flows, `12` `windows-icmp-echo-v1` attribution rows).
+  - **10** warming-up comparison entries and **10** separate baseline
+    messages (not 20 comparison entries), plus **2** full adjusted comparison
+    evaluations (captures #11 and #12 against 10 and 11 prior samples).
+  - Attribution matched `210` total packets (range `4–34` per capture).
+    Mean relative **adjusted telemetry** differences (not reductions in actual
+    network traffic): bandwidth **−0.453%**, outbound **−0.564%**, packet rate
+    **−1.258%**, flow rate **−11.899%**.
+  - Zero worker errors, zero attribution fallbacks, zero direction/protocol/
+    attribution/flow accounting violations, zero foreign-key violations,
+    `PRAGMA journal_mode = wal`, `PRAGMA integrity_check = ok`.
+  - Observed active alerts (`2` open `HIGH_LATENCY`, `1` open
+    `HOST_UNRESPONSIVE`, `1` resolved `NEW_DEVICE`). No passive anomalies
+    occurred under ordinary traffic; raw metrics remained authoritative.
+  - Both workers stopped cleanly via `CTRL_BREAK_EVENT` with exit code **0**.
+- **Reported historical run observations (not independently re-measured):**
+  - Total elapsed wall time reported as **370.84 s** and shutdown latency
+    reported as **0.77 s**, with zero orphan collector processes reported.
+  - Live dashboard reported as showing `API v1.0.0`, `API connected | Scan
+    fresh · Capture fresh`, matching aggregate telemetry counts, and 0 console
+    errors.
+
+**Final independent audit (`8d984b3`):** No release-blocking findings.
+103 backend tests passed (89.83% statement, 82.31% branch, 88.04% combined
+coverage), 14 frontend tests passed, zero known dependency advisories at audit
+time, and live database counts and accounting invariants were independently
+verified.
 
 **Limits:** Single home `/24` subnet, one physical Ethernet adapter, ~6.2-minute
-window, ordinary uncontrolled traffic, and `resolve_names = false`. Passive
-spike/recovery lifecycles remain covered by synthetic offline regressions.
+window on the development host, ordinary uncontrolled traffic, and
+`resolve_names = false`. Independent clean-machine installation and broader
+hardware compatibility have not been validated. Passive spike/recovery
+lifecycles remain covered by synthetic offline regressions.
 
 ## Potential resume-ready accomplishments
 

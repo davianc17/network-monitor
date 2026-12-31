@@ -32,7 +32,8 @@ flowchart LR
 - **Operating System:** Windows 10 or Windows 11 (x64)
 - **Python:** CPython 3.12 (`requirements-ci.txt` is hash-locked for Windows
   x64 / CPython 3.12)
-- **Node.js & npm:** Node.js LTS or newer (verified in CI with Node.js 26.x).
+- **Node.js & npm:** Node.js `26.15.1` (verified pin in `.github/workflows/ci.yml`
+  with npm `11.21.3`).
   On PowerShell, invoke **`npm.cmd`** instead of `npm` if execution policies
   block `npm.ps1`. Do not weaken Windows PowerShell security policies.
 - **Npcap:** Required for passive packet capture via Scapy. Install from the
@@ -262,9 +263,10 @@ collector writes telemetry.
 - Press `Ctrl+C` in the launcher or in each individual terminal.
 - `run.py` also handles Windows `Ctrl+Break` and sends `CTRL_BREAK_EVENT` to
   all child process groups.
-- Default bounded shutdown wait is `service.shutdown_timeout_seconds` (35 s).
-  If a child exceeds the deadline, `run.py` requests forced termination via
-  `taskkill /PID <pid> /T /F` and returns a non-zero exit code.
+- Default service shutdown wait is `service.shutdown_timeout_seconds` (35 s).
+  The launcher (`run.py`) allows an additional 5 seconds (`shutdown_timeout_seconds + 5`,
+  40 s default total) before requesting forced termination via
+  `taskkill /PID <pid> /T /F` and returning a non-zero exit code.
 - Canceled partial captures are discarded so they do not skew baselines.
 - Confirm no stray Python or Node processes from the session remain running.
 
@@ -277,7 +279,7 @@ collector writes telemetry.
 | Dashboard shows `Storage unavailable` | Missing/unreadable database path or incomplete schema | Check `NETWORK_MONITOR_DB` permissions, confirm disk access, and restart the API or initialize via the collector. |
 | Browser console reports CORS error | Frontend origin missing from `[api].allowed_origins` | Add the exact loopback origin (scheme, host, port) to TOML `[api].allowed_origins` and restart the API. |
 | Passive capture fails or captures 0 packets | Npcap missing, adapter permissions restricted, or wrong adapter selected | Verify Npcap installation and non-admin policy. Confirm the expected adapter before starting `--service`. |
-| Shutdown hangs briefly before exiting | Idle Npcap capture or blocked native DNS call | Wait up to `service.shutdown_timeout_seconds` (35 s default). Forced stop is a last resort. |
+| Shutdown hangs briefly before exiting | Idle Npcap capture or blocked native DNS call | Wait up to `service.shutdown_timeout_seconds` (35 s default; launcher waits an additional 5 s, 40 s default total). Forced stop is a last resort. |
 | `Invalid Network Monitor config ...` at startup | Unknown TOML key, wrong type, or non-loopback API/CORS value | Validate section/key names and ranges against `src/config.py`. |
 
 ## Known Limitations
@@ -292,5 +294,7 @@ collector writes telemetry.
   passive alerts; adjusted metrics remain comparison-only.
 - Retention is unlimited; periodic disk-space monitoring is required.
 - The API lacks authentication and is strictly scoped to loopback access.
-- Single-host live Windows/Npcap smoke testing on a fresh Windows host remains
-  a release gate tracked in [release-readiness.md](release-readiness.md).
+- Fresh dependency installation and controlled live Windows/Npcap acceptance
+  completed on the development host (`aa122db`). Independent clean-machine
+  installation and broader hardware compatibility have not been validated and
+  remain tracked in [release-readiness.md](release-readiness.md).

@@ -5,13 +5,16 @@ All notable changes to Network Monitor are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses semantic versioning.
 
-## [1.0.0-rc.1] — Unreleased
+## [1.0.0] — Unreleased (Release Candidate)
 
-Integrated release candidate combining the engineering-quality refactor
-(`17351f3`), backend audit (`audit/backend` at `f99c7d0`), and frontend
-reliability/testing/deployment track (`release/frontend` at `de0a4b3`).
-Hosted CI on the integrated candidate and authorized live Windows/Npcap
-acceptance remain pending before tagging `v1.0.0`.
+Intended `v1.0.0` release integrating the engineering-quality refactor
+(`17351f3`), backend audit (`audit/backend` at `f99c7d0`), frontend
+reliability/testing/deployment track (`release/frontend` at `de0a4b3`),
+version reconciliation (`aa122db`), and controlled live acceptance on the
+development host (`8d984b3`). The final independent Codex audit found no
+release-blocking code, API, schema, or data-integrity defects. Hosted
+Windows CI on the integrated candidate, independent clean-machine
+installation validation, and tagging/publication have not yet completed.
 
 ### Added
 - Native Windows deployment guide in [docs/deployment.md](docs/deployment.md).
@@ -19,7 +22,9 @@ acceptance remain pending before tagging `v1.0.0`.
   `jest-dom`, and `jsdom` (6 test files, 14 tests; `npm.cmd test`), added
   to `.github/workflows/ci.yml` in the Windows frontend job.
 - Route-level React `ErrorBoundary` wrapping lazy-loaded dashboard routes
-  with reset-on-navigation and Try again / Reload page recovery.
+  with reset-on-navigation and Try again / Reload page recovery. Transient
+  render failures can recover using Try again; rejected lazy imports may
+  require Reload page.
 - Accessibility improvements: skip-to-main-content link, `#main-content`
   landmark, `aria-label` navigation and action buttons, `role="status"` /
   `aria-live="polite"` API status indicator, and `aria-sort` on sortable
@@ -50,8 +55,10 @@ acceptance remain pending before tagging `v1.0.0`.
   `formatDate`, and `formatTime` against non-finite, negative, sub-1, and
   invalid values. Extracted FastAPI `{ "detail": "..." }` messages safely
   on non-OK responses. Stopped rendering stale API version when status query
-  errors. Preserved selected `protocolFilter` as `(0)` across capture
-  switches. Reset label mutation errors on Edit cancel / Escape.
+  errors. Manual capture selection resets `protocolFilter` to `All`
+  (`'all'`), while automatic latest-capture updates preserve the selected
+  protocol (displaying `(0)` when absent). Reset label mutation errors on
+  Edit cancel / Escape.
 
 ### Security & Privacy
 - API remains loopback-only (`127.0.0.1`) with no authentication.
@@ -67,5 +74,10 @@ acceptance remain pending before tagging `v1.0.0`.
 - Switched Ethernet packet capture is adapter-visible only, not
   network-wide surveillance.
 - Retention is unlimited by default; `python -m retention` is read-only.
-- Hosted Windows CI on the integrated candidate and authorized live
-  Windows/Npcap acceptance have not yet been executed.
+- Transient render failures recover via Try again, but rejected lazy route
+  imports may require Reload page.
+- Fresh dependency installation and controlled live acceptance completed on
+  the development host (`aa122db`); independent clean-machine installation
+  and broader hardware compatibility have not been validated.
+- Hosted Windows CI on the integrated candidate and release publication have
+  not yet completed.

@@ -31,32 +31,40 @@ The candidate includes:
 - Raw metrics still drive passive alerts. Adjusted detection remains
   comparison-only. API and SQLite schema contracts are preserved.
 
-## Verified before integration
+## Verified before integration and final audit
 
-- Backend audit (`f99c7d0`): 103/103 tests passed (89.82% statements,
-  82.31% branches, 88.032% combined), Ruff, `compileall`, `pip check`,
-  `pip_audit`, offline smoke, retention preview, and restore rehearsal.
-- Frontend track (`de0a4b3`): 6 test files / 14 tests passed, `oxlint src`
-  (0 warnings, 0 errors), `tsc -b && vite build`, `npm audit
-  --audit-level=high` (0 vulnerabilities).
-- Integrated offline acceptance, browser acceptance across all 6 routes,
-  version reconciliation to `1.0.0` (`aa122db`), and controlled live
-  Windows/Npcap acceptance (7 scans, 12 captures, 2 adjusted comparison
-  evaluations, 0.77 s graceful shutdown, exit 0, WAL integrity `ok`,
-  dashboard reporting `API v1.0.0`) are recorded in
-  [benchmarks.md](benchmarks.md) and
+- **Final independent Codex audit (`8d984b3`):** No release-blocking code,
+  API, schema, or data-integrity defects.
+  - 103 backend tests passed (`89.83%` statement, `82.31%` branch, `88.04%`
+    combined coverage).
+  - 14 frontend tests passed (6 Vitest files), `oxlint src` (0 warnings,
+    0 errors), clean `tsc -b && vite build`.
+  - Zero known dependency advisories at audit time.
+  - Independently verified live database counts and accounting invariants from
+    the `aa122db` acceptance run (7 scans, 12 captures, 10 warming-up
+    comparison entries + 10 separate baseline messages, 2 full adjusted
+    comparison evaluations, WAL integrity `ok`, 0 FK/accounting violations).
+- **Reported historical run observations (not independently re-measured):**
+  elapsed wall time (370.84 s), shutdown duration (0.77 s, exit 0), zero
+  orphan collector processes, and live dashboard reporting `API v1.0.0`.
+- **Frontend reliability notes:** Manual capture selection resets
+  `protocolFilter` to `All` (`'all'`), while automatic capture updates
+  preserve the selected protocol (with `(0)` when absent). Transient
+  lazy-route render failures can recover using **Try again**; rejected lazy
+  imports may require **Reload page**.
+- Recorded details live in [benchmarks.md](benchmarks.md) and
   `C:\Users\dcabr\network-monitor-coordination\INTEGRATION.md`.
 
 ## Remaining release gates
 
-1. Final targeted audit by Codex on the integrated `refactor/engineering-quality`
-   candidate.
-2. Push (when approved) and verify both hosted Windows CI jobs on the
-   integrated candidate commit.
+1. Push (when approved) and verify both hosted Windows CI jobs on the
+   intended `v1.0.0` release candidate commit.
+2. Note scope limitations: fresh dependency installation and controlled live
+   acceptance completed on the **development host** (`aa122db`), while
+   **independent clean-machine installation and broader hardware compatibility
+   have not been validated**.
 3. Confirm loopback-only release scope, unlimited retention note, and
-   known limitations (large-subnet allocation, localized Windows command
-   output, telemetry-before-post-processing interruptions, adapter-visible
-   traffic) before merging to `main` or tagging `v1.0.0`.
+   known limitations before merging to `main`, tagging `v1.0.0`, or publishing.
 
 ## Engineering review branch (`refactor/engineering-quality`)
 
