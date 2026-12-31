@@ -68,6 +68,8 @@ async def lifespan(app: FastAPI):
     logger.info("Network Monitor API stopped.")
 
 
+APP_VERSION = "1.0.0"
+
 app = FastAPI(
     title="Network Monitor API",
     description=(
@@ -75,7 +77,7 @@ app = FastAPI(
         "traffic telemetry, asset management "
         "and behavioral security monitoring."
     ),
-    version="0.6.0",
+    version=APP_VERSION,
     lifespan=lifespan
 )
 
@@ -100,7 +102,7 @@ class AssetLabelRequest(BaseModel):
 def root():
     return {
         "application": "Network Monitor",
-        "version": "0.6.0",
+        "version": APP_VERSION,
         "documentation": "/docs"
     }
 
@@ -113,7 +115,7 @@ def health():
         return {
             "status": "healthy",
             "database": "connected",
-            "version": "0.6.0"
+            "version": APP_VERSION
         }
 
     except Exception:

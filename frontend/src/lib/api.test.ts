@@ -8,7 +8,7 @@ describe('api error handling', () => {
 
   it('returns parsed JSON on successful responses', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ status: 'healthy', database: 'connected', version: '0.6.0' }), {
+      new Response(JSON.stringify({ status: 'healthy', database: 'connected', version: '1.0.0' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
